@@ -1654,3 +1654,8 @@ html[data-theme="blue"] .ant-segmented-item-selected {
 .wb-fatal-card { width: min(680px, 100%); }
 .wb-fatal-copy { margin: 0 0 14px; color: var(--text-secondary); font-size: 13px; line-height: 1.8; }
 .wb-fatal-detail { margin: 0 0 18px; padding: 12px 14px; overflow: auto; border: 1px solid var(--border); border-radius: 10px; color: #ffd0d0; background: rgba(255, 143, 143, 0.07); font-size: 12px; line-height: 1.7; white-space: pre-wrap; }
+
+/* Real tool-call trace inside Copilot replies */
+.ops-chat-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0 8px; }
+.ops-chat-tools > span { color: var(--text-muted); font-size: 10px; letter-spacing: .02em; }
+.ops-chat-tools .ant-tag { margin: 0; font-size: 10px; line-height: 18px; }

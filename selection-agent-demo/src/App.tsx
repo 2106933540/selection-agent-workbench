@@ -10,8 +10,9 @@ const SelectionCharts = lazy(() => import('./charts'))
 const ChatMarkdown = lazy(() => import('./ChatMarkdown'))
 import ThemeSwatches from './ThemeSwatches'
 import AppIcon from './icons'
-import ManagementApprovalCard from './ManagementApprovalCard'
-import ManagementHandoffCard from './ManagementHandoffCard'
+const ManagementApprovalCard = lazy(() => import('./ManagementApprovalCard'))
+const ManagementHandoffCard = lazy(() => import('./ManagementHandoffCard'))
+const ManagementSlaCard = lazy(() => import('./ManagementSlaCard'))
 const ApprovalQueue = lazy(() => import('./ApprovalQueue'))
 const ManagementWorkflowTable = lazy(() => import('./ManagementWorkflowTable'))
 import { agents, roleNavigation, tabItems, pageLabels, pageDescriptions, pageIcons, ROLE_CARDS, type Domain, type Page, type Tab } from './appConfig'
@@ -20,7 +21,13 @@ import { confirmSelection, controlWorkflow, decideApproval, decideApprovalBatch,
 
 type ManagementView = 'overview' | 'approvals' | 'handoffs' | 'workflows'
 type OpsAction = { type: string; label: string; description?: string; auto?: boolean; instruction?: string }
-type OpsMessage = { role: 'user' | 'agent'; text: string; actions?: OpsAction[] }
+const TOOL_LABELS: Record<string, string> = {
+  get_selection_facts: '读取选品事实',
+  search_knowledge: '检索知识库',
+  propose_ui_action: '生成动作',
+}
+type OpsToolEvent = { name: string; ok?: boolean; summary?: string | null }
+type OpsMessage = { role: 'user' | 'agent'; text: string; actions?: OpsAction[]; tools?: OpsToolEvent[] }
 type OpsThread = { id: string; domain: Domain | null; title: string; messages: OpsMessage[]; updatedAt: number }
 type Task = { id: string; title: string; source: string; sku: string; product_id?: string; source_ids?: string[]; status: '待处理' | '已完成' }
 type MaterialItem = { id?: string; product_id?: string; name: string; source: string; state: '已识别' | '待确认' | '缺失'; detail: string }
@@ -701,14 +708,15 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
       })
     }
     try {
-      const response = await fetch('/api/ops/agent/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ domain, message: prompt, raw_text: rawText, history, context: opsContext }) })
+      const response = await fetch('/api/ops/agent/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ domain, message: prompt, raw_text: rawText, history, context: opsContext, thread_id: activeThreadId || undefined }) })
       const responseText = await response.text()
-      let data: { answer?: string; detail?: string; actions?: OpsAction[] }
+      let data: { answer?: string; detail?: string; actions?: OpsAction[]; tool_events?: OpsToolEvent[]; thread_id?: string }
       try { data = responseText ? JSON.parse(responseText) : {} } catch { throw new Error(`服务返回了无法解析的内容（HTTP ${response.status}）`) }
       if (!response.ok) throw new Error(data.detail || '真实模型请求失败')
       if (!data.answer?.trim()) throw new Error('模型服务返回空内容，请检查后端模型配置和日志后重试')
       const actions = Array.isArray(data.actions) ? data.actions : []
-      const reply: OpsMessage = { role: 'agent', text: data.answer, actions }
+      const tools = Array.isArray(data.tool_events) ? data.tool_events : []
+      const reply: OpsMessage = { role: 'agent', text: data.answer, actions, tools }
       setOpsChat(current => retry ? [...current.slice(0, -1), reply] : [...current, reply])
       appendReply(reply)
       const autoAction = actions.find(action => action.auto)
@@ -1387,6 +1395,7 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
         <div className="ops-chat-history" ref={chatHistoryRef} role="log" aria-live="polite" aria-relevant="additions">
           {opsChat.map((item, index) => <div key={index} className={`ops-chat-message ${item.role}`}>
             {item.role === 'agent' && <b>{agentTitle}</b>}
+            {item.role === 'agent' && item.tools?.length ? <div className="ops-chat-tools"><span>工具调用</span>{item.tools.map((tool, toolIndex) => <Tag key={`${tool.name}-${toolIndex}`} color={tool.ok === false ? 'orange' : 'green'} title={tool.summary || tool.name}>{TOOL_LABELS[tool.name] || tool.name}{tool.ok === false ? ' 失败' : ''}</Tag>)}</div> : null}
             {item.role === 'agent' ? <Suspense fallback={<p className="wb-chat-markdown-fallback">{item.text}</p>}><ChatMarkdown text={item.text} /></Suspense> : <p>{item.text}</p>}
             {item.role === 'agent' && item.actions?.length ? <div className="ops-chat-actions">{item.actions.map(action => <Button key={action.type} size="small" title={action.description} loading={opsActionBusy === action.type} disabled={Boolean(opsActionBusy) && opsActionBusy !== action.type} onClick={() => void handleOpsAction(action)}>{action.label}</Button>)}</div> : null}
             {item.role === 'agent' && <div className="wb-chat-message-actions"><Button size="small" type="text" onClick={() => copyOpsText(item.text)}><AppIcon name="copy" size={14} /><span>复制</span></Button>{index === opsChat.length - 1 && /^暂时无法完成真实模型分析/.test(item.text) && <Button size="small" type="text" onClick={retryLastOpsMessage}>重试</Button>}</div>}
@@ -1935,6 +1944,7 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
     const canDecide = user.permissions.includes('approval:decide')
     const canRemind = user.permissions.includes('task:remind')
     const canReassign = user.permissions.includes('task:reassign')
+    const canEscalate = user.permissions.includes('task:escalate')
     const counts = management?.counts ?? {}
     const approvalRows = management?.approvals ?? []
     const handoffRows = management?.handoffs ?? []
@@ -1950,37 +1960,41 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
       { label: '工作流', value: 'workflows' },
     ]
 
-    const renderApprovalsCard = (limit?: number) => <ManagementApprovalCard
-      approvals={matchedApprovals}
-      totalApprovals={approvalRows.length}
-      query={approvalQuery}
-      limit={limit}
-      canDecide={canDecide}
-      canRemind={canRemind}
-      reminderBusy={reminderBusy}
-      onQueryChange={setApprovalQuery}
-      onShowAll={() => setManagementView('approvals')}
-      onOpenApprovals={() => openPage('approvals')}
-      onRemind={approval => void remindApproval(approval)}
-    />
+    const renderApprovalsCard = (limit?: number) => <Suspense fallback={<Card className="ops-panel" size="small"><Skeleton active paragraph={{ rows: 3 }} /></Card>}>
+      <ManagementApprovalCard
+        approvals={matchedApprovals}
+        totalApprovals={approvalRows.length}
+        query={approvalQuery}
+        limit={limit}
+        canDecide={canDecide}
+        canRemind={canRemind}
+        reminderBusy={reminderBusy}
+        onQueryChange={setApprovalQuery}
+        onShowAll={() => setManagementView('approvals')}
+        onOpenApprovals={() => openPage('approvals')}
+        onRemind={approval => void remindApproval(approval)}
+      />
+    </Suspense>
 
-    const renderHandoffsCard = (limit?: number) => <ManagementHandoffCard
-      handoffs={matchedHandoffs}
-      totalHandoffs={handoffRows.length}
-      query={handoffQuery}
-      limit={limit}
-      canReassign={canReassign}
-      canRemind={canRemind}
-      team={team}
-      reassignTargets={reassignTargets}
-      reminderBusy={reminderBusy}
-      onQueryChange={setHandoffQuery}
-      onShowAll={() => setManagementView('handoffs')}
-      onTargetChange={(id, value) => setReassignTargets(current => ({ ...current, [id]: value }))}
-      onReassign={id => void reassignHandoffTo(id)}
-      onRemind={handoff => void remindHandoff(handoff)}
-      onPrioritize={handoff => void prioritizeHandoff(handoff)}
-    />
+    const renderHandoffsCard = (limit?: number) => <Suspense fallback={<Card className="ops-panel" size="small"><Skeleton active paragraph={{ rows: 3 }} /></Card>}>
+      <ManagementHandoffCard
+        handoffs={matchedHandoffs}
+        totalHandoffs={handoffRows.length}
+        query={handoffQuery}
+        limit={limit}
+        canReassign={canReassign}
+        canRemind={canRemind}
+        team={team}
+        reassignTargets={reassignTargets}
+        reminderBusy={reminderBusy}
+        onQueryChange={setHandoffQuery}
+        onShowAll={() => setManagementView('handoffs')}
+        onTargetChange={(id, value) => setReassignTargets(current => ({ ...current, [id]: value }))}
+        onReassign={id => void reassignHandoffTo(id)}
+        onRemind={handoff => void remindHandoff(handoff)}
+        onPrioritize={handoff => void prioritizeHandoff(handoff)}
+      />
+    </Suspense>
 
     return <div className="wb-page-stack">
       <Card className="ops-panel wb-management-head" size="small" title="管理总览" extra={<div className="wb-management-tools"><Segmented size="small" value={managementView} options={viewOptions} onChange={value => setManagementView(value as ManagementView)} /><Button size="small" loading={managementLoading} onClick={() => void loadManagement()}>刷新</Button></div>}>
@@ -1996,17 +2010,14 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
       </Card>
 
       {managementView === 'overview' && <>
-        {management?.sla && <Card className="ops-panel" size="small" title="SLA 自动升级" extra={<Tag color={management.sla.pending_handoffs_overdue || management.sla.pending_approvals_overdue ? 'orange' : 'green'}>{management.sla.auto_escalation_enabled ? `每 ${management.sla.interval_minutes} 分钟巡检` : '已关闭'}</Tag>}>
-          <p className="wb-note">后台只生成催办提醒，不会自动审批或发布；对超时未审批、未分配/未接手交接和未处理催办进行幂等升级。</p>
-          <div className="wb-metric-grid">
-            <div><small>待运营确认</small><strong>{management.sla.pending_selection_confirmations}</strong></div>
-            <div><small>审批超时</small><strong>{management.sla.pending_approvals_overdue}</strong></div>
-            <div><small>未分配交接</small><strong>{management.sla.unassigned_handoffs}</strong></div>
-            <div><small>交接超时</small><strong>{management.sla.pending_handoffs_overdue}</strong></div>
-            <div><small>催办超时</small><strong>{management.sla.open_reminders_overdue}</strong></div>
-          </div>
-          {user.permissions.includes('task:escalate') && <div className="wb-home-actions"><Button size="small" loading={escalationBusy} onClick={() => void handleRunEscalation()}>立即检查</Button><span className="wb-note">审批 SLA {management.sla.approval_sla_hours}h · 交接 SLA {management.sla.handoff_sla_hours}h</span></div>}
-        </Card>}
+        {management?.sla && <Suspense fallback={<Card className="ops-panel" size="small"><Skeleton active paragraph={{ rows: 4 }} /></Card>}>
+          <ManagementSlaCard
+            sla={management.sla}
+            canEscalate={canEscalate}
+            busy={escalationBusy}
+            onRunEscalation={() => void handleRunEscalation()}
+          />
+        </Suspense>}
         <div className="wb-home-grid">
           <Card className="ops-panel wb-management-chat" size="small" title="问管理 Agent" extra={<Tag color="blue">查询 + 管理动作</Tag>}>
             <p className="wb-note">问整体进度、待决策事项、风险和卡点；也可以直接输入“催办上新”“催办待审批”“改派 交接ID或SKU 给 listing2”“运行升级检查”。不会自动审批或发布。</p>

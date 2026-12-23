@@ -4,9 +4,12 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import pytest
 from fastapi.testclient import TestClient
 
-from app import ops
+from app import copilot_memory, ops
+from app.copilot import run_tool_loop
+from app.llm import ChatMessage, ToolCall
 from app.main import app
 from app.ops import AgentChatRequest
 
@@ -81,3 +84,127 @@ def test_chat_endpoint_injects_history_and_selection_context(monkeypatch):
     assert any(message.role == "assistant" and "先运行选品分析" in message.content for message in messages)
     assert "SKU-B" in messages[-1].content
     assert "高退货率" in messages[-1].content
+
+
+def test_tool_loop_executes_tool_and_feeds_result_back_to_model():
+    class ToolLLM:
+        def __init__(self):
+            self.calls = 0
+            self.messages = []
+
+        def chat(self, messages, tools):
+            self.calls += 1
+            self.messages = list(messages)
+            if self.calls == 1:
+                return ChatMessage(role="assistant", tool_calls=[ToolCall("call_facts", "get_selection_facts", {"sku": "SKU-B"})])
+            return ChatMessage(role="assistant", content="SKU-B 的成本是 128 元。")
+
+    fake = ToolLLM()
+    executed = []
+    messages = [ChatMessage("user", "SKU-B 成本多少")]
+    answer, events = run_tool_loop(fake, messages, [{"type": "function", "function": {"name": "get_selection_facts"}}], lambda name, args: executed.append((name, args)) or {"ok": True, "data": {"sku": args["sku"], "cost": 128}})
+    assert answer == "SKU-B 的成本是 128 元。"
+    assert executed == [("get_selection_facts", {"sku": "SKU-B"})]
+    assert any(message.role == "tool" and message.tool_call_id == "call_facts" for message in fake.messages)
+    assert events[0]["name"] == "get_selection_facts" and events[0]["ok"] is True
+
+
+def test_chat_endpoint_runs_tool_calls_and_exposes_trace(monkeypatch):
+    captured = {}
+
+    class ToolLLM:
+        def __init__(self):
+            self.calls = 0
+
+        def chat(self, messages, tools):
+            self.calls += 1
+            captured["tool_names"] = [item["function"]["name"] for item in tools]
+            if self.calls == 1:
+                return ChatMessage(role="assistant", tool_calls=[ToolCall("call_facts", "get_selection_facts", {"sku": "SKU-B"})])
+            return ChatMessage(role="assistant", content="依据当前选品事实，SKU-B 的风险是退货率偏高。")
+
+    monkeypatch.setattr(ops, "get_real_llm_client", lambda: ToolLLM())
+    response = TestClient(app).post("/api/ops/agent/chat", json={
+        "domain": "选品分析",
+        "message": "SKU-B 的风险是什么？",
+        "context": {"role": "operator", "role_label": "运营", "selection": SELECTION, "selection_confirmed": False},
+    })
+    assert response.status_code == 200
+    payload = response.json()
+    assert captured["tool_names"] == ["get_selection_facts", "search_knowledge", "propose_ui_action"]
+    assert payload["tool_events"][0]["name"] == "get_selection_facts"
+    assert payload["tool_events"][0]["ok"] is True
+    assert payload["answer"].startswith("依据当前选品事实")
+
+
+def test_chat_endpoint_accepts_proposed_action_but_does_not_execute(monkeypatch):
+    class ToolLLM:
+        def __init__(self):
+            self.calls = 0
+
+        def chat(self, messages, tools):
+            self.calls += 1
+            if self.calls == 1:
+                return ChatMessage(role="assistant", tool_calls=[ToolCall("call_action", "propose_ui_action", {"type": "recalc_selection", "instruction": "SKU-B 成本降到 50"})])
+            return ChatMessage(role="assistant", content="可以按这个参数生成新会话，需要你点击执行。")
+
+    monkeypatch.setattr(ops, "get_real_llm_client", lambda: ToolLLM())
+    response = TestClient(app).post("/api/ops/agent/chat", json={
+        "domain": "选品分析",
+        "message": "如果 SKU-B 成本降到 50 呢？",
+        "context": {"role": "operator", "role_label": "运营", "selection": SELECTION, "selection_confirmed": False},
+    })
+    assert response.status_code == 200
+    payload = response.json()
+    recalc = next(action for action in payload["actions"] if action["type"] == "recalc_selection")
+    assert recalc["instruction"] == "SKU-B 成本降到 50"
+    assert recalc["auto"] is False
+    assert any(event["name"] == "propose_ui_action" for event in payload["tool_events"])
+
+
+def test_chat_uses_server_side_thread_memory_across_requests(monkeypatch):
+    captured = []
+
+    class MemoryLLM:
+        def chat(self, messages, tools):
+            captured.append(list(messages))
+            return SimpleNamespace(content="收到，这是基于服务端历史的回答。", tool_calls=[])
+
+    monkeypatch.setattr(ops, "get_real_llm_client", lambda: MemoryLLM())
+    client = TestClient(app)
+    first = client.post("/api/ops/agent/chat", json={
+        "domain": "选品分析",
+        "message": "第一轮问题：SKU-B 风险？",
+        "thread_id": "thread_memory",
+        "context": {"role": "operator", "role_label": "运营", "selection": SELECTION},
+    })
+    assert first.status_code == 200
+    assert first.json()["thread_id"] == "thread_memory"
+
+    second = client.post("/api/ops/agent/chat", json={
+        "domain": "选品分析",
+        "message": "第二轮问题：继续解释。",
+        "thread_id": "thread_memory",
+        "history": [{"role": "user", "text": "客户端伪造历史"}],
+        "context": {"role": "operator", "role_label": "运营", "selection": SELECTION},
+    })
+    assert second.status_code == 200
+    assert any(message.role == "user" and "第一轮问题" in message.content for message in captured[-1])
+    assert any(message.role == "assistant" and "这是基于服务端历史" in message.content for message in captured[-1])
+    assert not any("客户端伪造历史" in message.content for message in captured[-1])
+
+    restored = client.get("/api/ops/copilot/threads/thread_memory")
+    assert restored.status_code == 200
+    messages = restored.json()["messages"]
+    assert messages[0]["role"] == "user" and "第一轮问题" in messages[0]["text"]
+    assert messages[1]["role"] == "agent" and "服务端历史" in messages[1]["text"]
+
+
+def test_copilot_thread_is_isolated_by_user():
+    own = {"id": "u_1", "scope": {"org": "demo"}}
+    other = {"id": "u_2", "scope": {"org": "demo"}}
+    copilot_memory.ensure_thread("thread_owner", own, "选品分析", "测试")
+    with pytest.raises(PermissionError):
+        copilot_memory.ensure_thread("thread_owner", other, "选品分析", "测试")
+    with pytest.raises(PermissionError):
+        copilot_memory.thread_messages("thread_owner", other)

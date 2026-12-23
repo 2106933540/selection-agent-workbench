@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
-import { Button, Input, message } from 'antd'
-import App from './App'
+import { lazy, Suspense, useEffect, useState } from 'react'
+import { Button, Input, message, Spin } from 'antd'
+const App = lazy(() => import('./App'))
 import ThemeSwatches from './ThemeSwatches'
 import { fetchAuthConfig, fetchDemoAccounts, fetchMe, login, logout, type AuthConfig, type AuthUser, type DemoAccount } from './authApi'
 
@@ -68,7 +68,7 @@ export default function AuthGate() {
     return <div className="auth-gate"><div className="auth-card"><span className="auth-loading">正在检查登录状态…</span></div></div>
   }
 
-  if (user) return <App user={user} onLogout={signOut} />
+  if (user) return <Suspense fallback={<div className="auth-gate"><div className="auth-card"><Spin tip="正在加载工作台..."><div style={{ minHeight: 96 }} /></Spin></div></div>}><App user={user} onLogout={signOut} /></Suspense>
 
   if (authConfig?.mode === 'proxy') {
     return <div className="auth-gate"><div className="auth-card"><div className="auth-brand"><span className="ops-mark">O</span><div><b>运营 Agent</b><small>企业 SSO</small></div></div><h1>正在通过 SSO 登录</h1><p className="auth-subtitle">本部署由企业身份网关认证。若未自动跳转，请打开 {authConfig.login_url || '/oauth2/start'}。</p></div></div>
