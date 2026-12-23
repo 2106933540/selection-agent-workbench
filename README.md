@@ -243,7 +243,7 @@ python -m pytest -q
 
 ## 技术栈
 
-- 前端：React 18、TypeScript、Vite、Ant Design；角色导航、页面配置、审批队列与工作流视图已从 `App.tsx` 拆出；审批页、工作流视图、图表与 Markdown 渲染按需加载，React / Ant Design 独立分包
+- 前端：React 18、TypeScript、Vite、Ant Design；角色导航、页面配置、审批队列、管理审批/交接卡片与工作流视图已从 `App.tsx` 拆出；审批页、工作流视图、图表与 Markdown 渲染按需加载，React / Ant Design 独立分包，并增加全局错误边界
 - 后端：Python、FastAPI、Pydantic、SQLite、pytest
 - Agent：自定义 Agent loop 与独立 Skill；规则和确定性计算负责业务数字，可选模型用于规划/语言处理
 

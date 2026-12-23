@@ -1648,3 +1648,9 @@ html[data-theme="blue"] .ant-segmented-item-selected {
 .wb-approval-select { margin-top: 2px; flex: none; }
 .wb-approval-head { align-items: flex-start; }
 .wb-approval-head > div:nth-child(2) { min-width: 0; }
+
+/* Last-resort render failure screen. */
+.wb-fatal { display: grid; min-height: 100vh; place-items: center; padding: 24px; background: var(--page-bg); }
+.wb-fatal-card { width: min(680px, 100%); }
+.wb-fatal-copy { margin: 0 0 14px; color: var(--text-secondary); font-size: 13px; line-height: 1.8; }
+.wb-fatal-detail { margin: 0 0 18px; padding: 12px 14px; overflow: auto; border: 1px solid var(--border); border-radius: 10px; color: #ffd0d0; background: rgba(255, 143, 143, 0.07); font-size: 12px; line-height: 1.7; white-space: pre-wrap; }

@@ -10,6 +10,8 @@ const SelectionCharts = lazy(() => import('./charts'))
 const ChatMarkdown = lazy(() => import('./ChatMarkdown'))
 import ThemeSwatches from './ThemeSwatches'
 import AppIcon from './icons'
+import ManagementApprovalCard from './ManagementApprovalCard'
+import ManagementHandoffCard from './ManagementHandoffCard'
 const ApprovalQueue = lazy(() => import('./ApprovalQueue'))
 const ManagementWorkflowTable = lazy(() => import('./ManagementWorkflowTable'))
 import { agents, roleNavigation, tabItems, pageLabels, pageDescriptions, pageIcons, ROLE_CARDS, type Domain, type Page, type Tab } from './appConfig'
@@ -1948,21 +1950,37 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
       { label: '工作流', value: 'workflows' },
     ]
 
-    const renderApprovalsCard = (limit?: number) => {
-      const rows = limit ? matchedApprovals.slice(0, limit) : matchedApprovals
-      return <Card className="ops-panel" size="small" title="待审批" extra={<div className="wb-card-actions"><Tag>{matchedApprovals.length} 条</Tag>{limit && approvalRows.length > limit && <Button size="small" type="link" onClick={() => setManagementView('approvals')}>查看全部</Button>}</div>}>
-        <div className="wb-list-search"><Input size="small" value={approvalQuery} onChange={event => setApprovalQuery(event.target.value)} prefix={<AppIcon name="selection" size={15} />} placeholder="搜索审批标题、SKU、类型或发起岗位" allowClear /></div>
-        {rows.length ? <div className="wb-management-list">{rows.map(item => <div className="wb-handoff-row" key={item.id}><div><b>{item.workflow_title || item.title}</b><small>{item.workflow_type} · {item.sku || '—'} · 来源岗位 {item.owner_role || '—'}</small></div><div className="wb-row-actions">{canDecide && <Button size="small" onClick={() => openPage('approvals')}>去审批</Button>}{canRemind && <Button size="small" loading={reminderBusy === item.id} onClick={() => void remindApproval(item)}>催办</Button>}</div></div>)}</div> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="没有待审批事项" />}
-      </Card>
-    }
+    const renderApprovalsCard = (limit?: number) => <ManagementApprovalCard
+      approvals={matchedApprovals}
+      totalApprovals={approvalRows.length}
+      query={approvalQuery}
+      limit={limit}
+      canDecide={canDecide}
+      canRemind={canRemind}
+      reminderBusy={reminderBusy}
+      onQueryChange={setApprovalQuery}
+      onShowAll={() => setManagementView('approvals')}
+      onOpenApprovals={() => openPage('approvals')}
+      onRemind={approval => void remindApproval(approval)}
+    />
 
-    const renderHandoffsCard = (limit?: number) => {
-      const rows = limit ? matchedHandoffs.slice(0, limit) : matchedHandoffs
-      return <Card className="ops-panel" size="small" title="上新交接" extra={<div className="wb-card-actions"><Tag>{matchedHandoffs.length} 个</Tag>{limit && handoffRows.length > limit && <Button size="small" type="link" onClick={() => setManagementView('handoffs')}>查看全部</Button>}</div>}>
-        <div className="wb-list-search"><Input size="small" value={handoffQuery} onChange={event => setHandoffQuery(event.target.value)} prefix={<AppIcon name="selection" size={15} />} placeholder="搜索交接标题、SKU、负责人或状态" allowClear /></div>
-        {rows.length ? rows.map(item => <div className="wb-handoff-row" key={item.id}><div><b>{item.selection?.title || item.selection?.sku || '选品结论'}</b><small>SKU {item.selection?.sku || '—'} · {item.status} · 优先级 {item.priority} · 负责人 {item.assignee || '未分配'}</small></div><div className="wb-row-actions">{canReassign && item.status !== 'completed' && <><Select size="small" value={reassignTargets[item.id] || undefined} placeholder="改派给" style={{ width: 128 }} options={team.filter(member => member.role === item.to_role).map(member => ({ value: member.username, label: `${member.name} · ${member.username}` }))} onChange={value => setReassignTargets(current => ({ ...current, [item.id]: value }))} /><Button size="small" loading={reminderBusy === item.id} disabled={!reassignTargets[item.id]} onClick={() => void reassignHandoffTo(item.id)}>改派</Button></>}{canRemind && <Button size="small" loading={reminderBusy === item.id} onClick={() => void remindHandoff(item)}>催办上新</Button>}{canRemind && item.status === 'pending' && <Button size="small" loading={reminderBusy === item.id} onClick={() => void prioritizeHandoff(item)}>提优先级</Button>}</div></div>) : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无上新交接" />}
-      </Card>
-    }
+    const renderHandoffsCard = (limit?: number) => <ManagementHandoffCard
+      handoffs={matchedHandoffs}
+      totalHandoffs={handoffRows.length}
+      query={handoffQuery}
+      limit={limit}
+      canReassign={canReassign}
+      canRemind={canRemind}
+      team={team}
+      reassignTargets={reassignTargets}
+      reminderBusy={reminderBusy}
+      onQueryChange={setHandoffQuery}
+      onShowAll={() => setManagementView('handoffs')}
+      onTargetChange={(id, value) => setReassignTargets(current => ({ ...current, [id]: value }))}
+      onReassign={id => void reassignHandoffTo(id)}
+      onRemind={handoff => void remindHandoff(handoff)}
+      onPrioritize={handoff => void prioritizeHandoff(handoff)}
+    />
 
     return <div className="wb-page-stack">
       <Card className="ops-panel wb-management-head" size="small" title="管理总览" extra={<div className="wb-management-tools"><Segmented size="small" value={managementView} options={viewOptions} onChange={value => setManagementView(value as ManagementView)} /><Button size="small" loading={managementLoading} onClick={() => void loadManagement()}>刷新</Button></div>}>
