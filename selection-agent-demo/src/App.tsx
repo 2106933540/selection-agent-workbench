@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Card, Empty, Input, Modal, Popover, Segmented, Select, Skeleton, Tag, message } from 'antd'
 import { runSelectionAnalysis, type SelectionTraceEvent } from './selectionApi'
 import { runListingWorkflowStream, type ListingWorkflowResult } from './listingApi'
@@ -6,8 +6,8 @@ import { fetchCompetitorSnapshots, fetchIntegrationStatus, publishWorkflow, sync
 import { runMarketComparison, type MarketComparisonResult } from './marketApi'
 import { fetchIndustryPacks, type IndustryPack } from './industryApi'
 import type { AuthUser } from './authApi'
-import SelectionCharts from './charts'
-import ChatMarkdown from './ChatMarkdown'
+const SelectionCharts = lazy(() => import('./charts'))
+const ChatMarkdown = lazy(() => import('./ChatMarkdown'))
 import ThemeSwatches from './ThemeSwatches'
 import AppIcon, { type IconName } from './icons'
 import { acceptHandoff, ackReminder, createReminder, fetchHandoffs, fetchManagementOverview, fetchMyReminders, fetchTeam, reassignHandoff, runEscalation, sendManagementChat, setHandoffPriority, type Handoff, type ManagementOverview, type Reminder, type TeamMember } from './managementApi'
@@ -224,6 +224,11 @@ const ROADMAP = [
   { name: '自动化任务', stage: '规划中', desc: '定时选品检查、上新资料提醒和审批待办；不自动发布到外部平台。' },
 ]
 
+function matchesQuery(values: unknown[], query: string): boolean {
+  const term = query.trim().toLowerCase()
+  return !term || values.some(value => String(value ?? '').toLowerCase().includes(term))
+}
+
 function isDomainPage(page: Page): page is Domain {
   return page === 'selection' || page === 'listing' || page === 'voice' || page === 'general'
 }
@@ -298,6 +303,8 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
   const [managementView, setManagementView] = useState<ManagementView>('overview')
   const [workflowQuery, setWorkflowQuery] = useState('')
   const [workflowStatus, setWorkflowStatus] = useState('all')
+  const [approvalQuery, setApprovalQuery] = useState('')
+  const [handoffQuery, setHandoffQuery] = useState('')
   const [escalationBusy, setEscalationBusy] = useState(false)
   const [managementActions, setManagementActions] = useState<Record<string, any>[]>([])
   const [threads, setThreads] = useState<OpsThread[]>(() => readJson(THREAD_KEY, []))
@@ -316,11 +323,13 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
   const [voiceResult, setVoiceResult] = useState<{ sample_count: number; themes: { name: string; count: number; evidence: Feedback[] }[] } | null>(null)
   const [opsQuestion, setOpsQuestion] = useState('')
   const [opsChat, setOpsChat] = useState<OpsMessage[]>([])
+  const [opsChatLoading, setOpsChatLoading] = useState(false)
   const [opsActionBusy, setOpsActionBusy] = useState('')
   const [renameTarget, setRenameTarget] = useState<OpsThread | null>(null)
   const [renameValue, setRenameValue] = useState('')
   const [listingContext, setListingContext] = useState(() => readJson(LISTING_CONTEXT_KEY, ''))
   const inputRef = useRef<HTMLInputElement>(null)
+  const chatHistoryRef = useRef<HTMLDivElement>(null)
   const feedbackFileRef = useRef<HTMLInputElement>(null)
   const marketFileRefA = useRef<HTMLInputElement>(null)
   const marketFileRefB = useRef<HTMLInputElement>(null)
@@ -743,16 +752,33 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
     }
   }
 
-  const askOpsAgent = async (question = opsQuestion) => {
-    if (!isDomainPage(page)) return
+  useEffect(() => {
+    const history = chatHistoryRef.current
+    if (history) history.scrollTop = history.scrollHeight
+  }, [opsChat, opsChatLoading])
+
+  const copyOpsText = (text: string) => {
+    if (!navigator.clipboard) { message.warning('当前环境不支持自动复制'); return }
+    void navigator.clipboard.writeText(text).then(() => message.success('已复制回答')).catch(() => message.error('复制失败'))
+  }
+
+  const retryLastOpsMessage = () => {
+    if (opsChatLoading) return
+    const lastUser = [...opsChat].reverse().find(item => item.role === 'user')
+    if (lastUser) void askOpsAgent(lastUser.text, true)
+  }
+
+  const askOpsAgent = async (question = opsQuestion, retry = false) => {
+    if (!isDomainPage(page) || opsChatLoading) return
     const currentDomain = page
     const prompt = question.trim()
     if (!prompt) return
+    setOpsChatLoading(true)
     setOpsQuestion('')
-    const history = opsChat.slice(-10).map(item => ({ role: item.role, text: item.text }))
+    const history = (retry ? opsChat.slice(0, -1) : opsChat).slice(-10).map(item => ({ role: item.role, text: item.text }))
     const opsContext = buildOpsContext(currentDomain)
     const userMessage: OpsMessage = { role: 'user', text: prompt }
-    setOpsChat(current => [...current, userMessage])
+    if (!retry) setOpsChat(current => [...current, userMessage])
     const currentThread = threads.find(thread => thread.id === activeThreadId)
     const matchingThread = currentThread && (!currentThread.domain || currentThread.domain === currentDomain) ? currentThread : null
     const targetThreadId = matchingThread?.id ?? crypto.randomUUID()
@@ -765,9 +791,9 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
       setThreads(items => {
         const found = items.some(item => item.id === targetThreadId)
         if (!found) {
-          return [{ id: targetThreadId, domain: currentDomain, title: prompt.slice(0, 32), messages: [userMessage, reply], updatedAt: Date.now() }, ...items]
+          return [{ id: targetThreadId, domain: currentDomain, title: prompt.slice(0, 32), messages: retry ? [reply] : [userMessage, reply], updatedAt: Date.now() }, ...items]
         }
-        return items.map(item => item.id === targetThreadId ? { ...item, domain: item.domain ?? currentDomain, title: isDefaultThreadTitle(item.title) ? prompt.slice(0, 32) : item.title, messages: [...item.messages, userMessage, reply], updatedAt: Date.now() } : item)
+        return items.map(item => item.id === targetThreadId ? { ...item, domain: item.domain ?? currentDomain, title: isDefaultThreadTitle(item.title) ? prompt.slice(0, 32) : item.title, messages: retry ? [...item.messages.slice(0, -1), reply] : [...item.messages, userMessage, reply], updatedAt: Date.now() } : item)
       })
     }
     try {
@@ -779,7 +805,7 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
       if (!data.answer?.trim()) throw new Error('模型服务返回空内容，请检查后端模型配置和日志后重试')
       const actions = Array.isArray(data.actions) ? data.actions : []
       const reply: OpsMessage = { role: 'agent', text: data.answer, actions }
-      setOpsChat(current => [...current, reply])
+      setOpsChat(current => retry ? [...current.slice(0, -1), reply] : [...current, reply])
       appendReply(reply)
       const autoAction = actions.find(action => action.auto)
       if (autoAction) void handleOpsAction(autoAction)
@@ -788,8 +814,10 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
       else if (currentDomain === 'voice') void recordRun('客服问题归因', `模型已基于 ${feedbackItems.length} 条用户记录完成回答`)
     } catch (error) {
       const reply: OpsMessage = { role: 'agent', text: `暂时无法完成真实模型分析：${(error as Error).message}` }
-      setOpsChat(current => [...current, reply])
+      setOpsChat(current => retry ? [...current.slice(0, -1), reply] : [...current, reply])
       appendReply(reply)
+    } finally {
+      setOpsChatLoading(false)
     }
   }
 
@@ -1450,7 +1478,15 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
     <section className="ops-ask-panel ops-domain-chat wb-chat">
       <div className="ops-ask-head"><div><b>{agentTitle}</b><span>{page === 'selection' && selectionResult ? '已接入当前选品结果、材料和任务；回答会引用指标、风险和证据。' : page === 'listing' && listingResult ? '已接入当前上新方案和选品结论；可以继续追问缺口或下一步。' : '回答基于你提供的问题和资料；缺少数据时 Agent 会先追问。'}</span></div><div className="wb-chat-head-actions"><Tag>{contextTag}</Tag>{page === 'selection' && user.role !== 'operator' && <Button size="small" loading={selectionLoading} onClick={() => void runSelectionPipeline()}>{selectionResult ? '重新运行选品分析' : '运行选品分析'}</Button>}{page === 'listing' && <Button size="small" loading={listingLoading} onClick={() => void runListingPipeline()}>{listingResult ? '重新生成上新方案' : '生成上新方案'}</Button>}{page === 'listing' && listingLoading && <Tag>{listingProgress || '编排中'}</Tag>}{page === 'listing' && listingLoading && listingWorkflowId && <><Button size="small" loading={workflowControlBusy} onClick={() => void handleListingControl(listingPaused ? 'resume' : 'pause')}>{listingPaused ? '恢复' : '暂停'}</Button><Button size="small" danger onClick={() => void handleListingControl('takeover')}>人工接管</Button></>}</div></div>
       {opsChat.length ? (
-        <div className="ops-chat-history">{opsChat.map((item, index) => <div key={index} className={`ops-chat-message ${item.role}`}>{item.role === 'agent' && <b>{agentTitle}</b>}{item.role === 'agent' ? <ChatMarkdown text={item.text} /> : <p>{item.text}</p>}{item.role === 'agent' && item.actions?.length ? <div className="ops-chat-actions">{item.actions.map(action => <Button key={action.type} size="small" title={action.description} loading={opsActionBusy === action.type} disabled={Boolean(opsActionBusy) && opsActionBusy !== action.type} onClick={() => void handleOpsAction(action)}>{action.label}</Button>)}</div> : null}</div>)}</div>
+        <div className="ops-chat-history" ref={chatHistoryRef} role="log" aria-live="polite" aria-relevant="additions">
+          {opsChat.map((item, index) => <div key={index} className={`ops-chat-message ${item.role}`}>
+            {item.role === 'agent' && <b>{agentTitle}</b>}
+            {item.role === 'agent' ? <Suspense fallback={<p className="wb-chat-markdown-fallback">{item.text}</p>}><ChatMarkdown text={item.text} /></Suspense> : <p>{item.text}</p>}
+            {item.role === 'agent' && item.actions?.length ? <div className="ops-chat-actions">{item.actions.map(action => <Button key={action.type} size="small" title={action.description} loading={opsActionBusy === action.type} disabled={Boolean(opsActionBusy) && opsActionBusy !== action.type} onClick={() => void handleOpsAction(action)}>{action.label}</Button>)}</div> : null}
+            {item.role === 'agent' && <div className="wb-chat-message-actions"><Button size="small" type="text" onClick={() => copyOpsText(item.text)}><AppIcon name="copy" size={14} /><span>复制</span></Button>{index === opsChat.length - 1 && /^暂时无法完成真实模型分析/.test(item.text) && <Button size="small" type="text" onClick={retryLastOpsMessage}>重试</Button>}</div>}
+          </div>)}
+          {opsChatLoading && <div className="ops-chat-message agent wb-chat-typing" role="status" aria-live="polite"><b>{agentTitle}</b><span className="wb-typing-dots" aria-label="正在思考"><i /><i /><i /></span></div>}
+        </div>
       ) : (page === 'selection' && user.role === 'operator') ? (
         <div className="wb-chat-empty wb-chat-empty-compact">
           <div className="wb-chat-compact-copy">
@@ -1487,11 +1523,11 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
         {page === 'selection' && <Button type="text" title="上传资料" aria-label="上传资料" onClick={() => inputRef.current?.click()}><AppIcon name="plus" size={17} /></Button>}
         {page === 'listing' && <Button type="text" title="上传资料" aria-label="上传资料" onClick={() => inputRef.current?.click()}><AppIcon name="plus" size={17} /></Button>}
         {page === 'voice' && <Button type="text" title="导入客服 CSV" aria-label="导入客服 CSV" onClick={() => feedbackFileRef.current?.click()}><AppIcon name="plus" size={17} /></Button>}
-        <Input maxLength={4000} value={opsQuestion} onChange={event => setOpsQuestion(event.target.value)} onPressEnter={event => { if (!event.shiftKey) { event.preventDefault(); void askOpsAgent() } }} placeholder={placeholder} />
+        <Input.TextArea autoSize={{ minRows: 1, maxRows: 5 }} maxLength={4000} value={opsQuestion} onChange={event => setOpsQuestion(event.target.value)} onPressEnter={event => { if (!event.shiftKey) { event.preventDefault(); void askOpsAgent() } }} placeholder={placeholder} aria-label="向运营 Agent 提问" />
         <Tag className="wb-mode-tag">对话模式</Tag>
-        <Button type="primary" onClick={() => void askOpsAgent()}><AppIcon name="send" size={16} /><span>发送</span></Button>
+        <Button type="primary" disabled={opsChatLoading} onClick={() => void askOpsAgent()}><AppIcon name="send" size={16} /><span>发送</span></Button>
       </div>
-      <div className="ops-example-prompts"><span>试试：</span>{examplePrompts.map(prompt => <button key={prompt} onClick={() => void askOpsAgent(prompt)}>{prompt}</button>)}</div>
+      <div className="ops-example-prompts"><span>试试：</span>{examplePrompts.map(prompt => <button key={prompt} disabled={opsChatLoading} onClick={() => void askOpsAgent(prompt)}>{prompt}</button>)}</div>
       <div className="wb-statusline"><span><i className={`wb-status-dot ${backendReady ? '' : 'off'}`} />{backendReady ? '本机服务已连接' : '本机服务未连接'}</span><span>{llmMode ? `模型 ${llmMode}` : '模型待检测'}</span><span>{opsChat.length} 条消息</span></div>
     </section>
   )
@@ -1527,7 +1563,7 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
               <div><small>数据缺口</small><strong>{metrics.data_gap_count ?? '—'}</strong></div>
               <div><small>待办</small><strong>{metrics.todo_count ?? '—'}</strong></div>
             </div>
-            <SelectionCharts conclusions={conclusions} findings={findings} />
+            <Suspense fallback={<div className="wb-chart-grid"><div className="wb-chart-panel"><Skeleton active paragraph={{ rows: 5 }} /></div><div className="wb-chart-panel"><Skeleton active paragraph={{ rows: 5 }} /></div><div className="wb-chart-panel"><Skeleton active paragraph={{ rows: 5 }} /></div></div>}><SelectionCharts conclusions={conclusions} findings={findings} /></Suspense>
             {sessionId && <div className="wb-report-links"><a href={`/api/sessions/${encodeURIComponent(sessionId)}/report.md`} target="_blank" rel="noreferrer">下载 Markdown 报告</a><a href={`/api/sessions/${encodeURIComponent(sessionId)}/report.pdf`} target="_blank" rel="noreferrer">下载 PDF</a><Button size="small" onClick={() => void openWorkflowDetail(`selection_${sessionId}`)}>查看工作流</Button><span className="wb-note">会话 {sessionId}</span></div>}
             {selectionResult.finalAnswer && <details className="wb-details"><summary>查看 Agent 最终答复</summary><p className="wb-answer">{selectionResult.finalAnswer}</p></details>}
             <p className="wb-note">数值由选品 Agent 的确定性 Skill 生成；模型负责规划和表达。行业包：{packName(selectionResult.packId)}。用量：{usageText(selectionResult.usage)}</p>
@@ -1854,16 +1890,19 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
     )
   }
 
-  const renderApprovals = () => (
+  const renderApprovals = () => {
+    const visibleApprovals = approvals.filter(approval => matchesQuery([approval.title, approval.workflow_title, approval.workflow_type, approval.sku, approval.requested_by], approvalQuery))
+    return (
     <div className="wb-page-stack">
-      <Card className="ops-panel" size="small" title="人工审批队列" extra={<><Tag>{approvals.length} 待处理</Tag><Button size="small" onClick={() => void loadApprovals('pending')}>刷新</Button></>}>
+      <Card className="ops-panel" size="small" title="人工审批队列" extra={<><Tag>{visibleApprovals.length} / {approvals.length} 待处理</Tag><Button size="small" onClick={() => void loadApprovals('pending')}>刷新</Button></>}>
         <p className="wb-note">这里汇总选品结论、上新计划、内容/合规和上线复盘的待审批项；审批动作写入工作流状态，不会自动发布。</p>
         <div className="wb-result-actions">
+          <Input size="small" value={approvalQuery} onChange={event => setApprovalQuery(event.target.value)} prefix={<AppIcon name="selection" size={15} />} placeholder="搜索审批标题、SKU、类型或发起岗位" allowClear />
           <Input size="small" value={batchComment} onChange={event => setBatchComment(event.target.value)} placeholder="批量审批备注（可选）" aria-label="批量审批备注" />
           <Button size="small" type="primary" loading={approvalBusy} disabled={!approvals.length} onClick={() => void handleBatchApproval('approved')}>全部通过</Button>
           <Button size="small" danger loading={approvalBusy} disabled={!approvals.length} onClick={() => void handleBatchApproval('rejected')}>全部拒绝</Button>
         </div>
-        {approvalsLoading ? <Skeleton active paragraph={{ rows: 4 }} /> : approvals.length ? approvals.map(approval => (
+        {approvalsLoading ? <Skeleton active paragraph={{ rows: 4 }} /> : visibleApprovals.length ? visibleApprovals.map(approval => (
           <div className="wb-approval" key={approval.id}>
             <div className="wb-approval-head">
               <div><b>{approval.title}</b><small>{approval.workflow_title} · {approval.workflow_type} · {approval.sku || '—'} · {approval.channel || '—'} · 发起：{approval.requested_by || 'system'}</small></div>
@@ -1897,7 +1936,8 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
         { title: '通过或拒绝', desc: '审批写入工作流状态；不会自动发布，也不会自动修改规则。' },
       ])}
     </div>
-  )
+    )
+  }
 
   const renderReview = () => (
     <div className="wb-page-stack">
@@ -1981,15 +2021,18 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
     </div>
   )
 
-  const renderListingHome = () => (
+  const renderListingHome = () => {
+    const visibleHandoffs = handoffs.filter(item => matchesQuery([item.selection?.title, item.selection?.sku, item.assignee, item.status, item.to_role], handoffQuery))
+    return (
     <div className="wb-page-stack">
       <Card className="ops-panel wb-home-banner">
         <span className="wb-home-eyebrow">上新工作台 · {user.name}</span>
         <h2>你接手的是选品结论，不是空白页面。</h2>
         <p>运营确认的选品结论会在主决策审批后自动转交到这里。接手后生成渠道清单、内容草案、合规预审和任务草案。</p>
       </Card>
-      <Card className="ops-panel" size="small" title="待接手的上新任务" extra={<Tag>{handoffs.filter(item => item.status !== 'completed').length} 个</Tag>}>
-        {handoffs.length ? <div className="wb-handoff-list">{handoffs.map(item => <div className="wb-handoff-row" key={item.id}>
+      <Card className="ops-panel" size="small" title="待接手的上新任务" extra={<Tag>{visibleHandoffs.filter(item => item.status !== 'completed').length} 个</Tag>}>
+        <div className="wb-list-search"><Input size="small" value={handoffQuery} onChange={event => setHandoffQuery(event.target.value)} prefix={<AppIcon name="selection" size={15} />} placeholder="搜索交接标题、SKU、负责人或状态" allowClear /></div>
+        {visibleHandoffs.length ? <div className="wb-handoff-list">{visibleHandoffs.map(item => <div className="wb-handoff-row" key={item.id}>
           <div><b>{item.selection?.title || item.selection?.sku || '选品结论'}</b><small>SKU {item.selection?.sku || '—'} · {item.status === 'pending' ? '等待接手' : item.status === 'accepted' ? '已接手' : item.status === 'completed' ? '已完成' : item.status} · 优先级 {item.priority} · 负责人 {item.assignee || '未分配'}</small></div>
           {item.status === 'completed' ? <Tag color="green">已完成</Tag> : <Button size="small" type="primary" loading={handoffBusy === item.id} onClick={() => void startListingFromHandoff(item)}>{item.status === 'accepted' ? '继续上新' : '接手并上新'}</Button>}
         </div>)}</div> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂时没有待接手的选品结论，等待运营和主决策确认" />}
@@ -1998,7 +2041,8 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
         {myReminders.slice(0, 5).map(item => <div className="wb-reminder-row" key={item.id}><div><b>{item.message}</b><small>{item.level === 'urgent' ? '紧急' : item.level === 'attention' ? '需要关注' : '提示'} · {item.created_at}</small></div>{item.status === 'open' && <Button size="small" loading={reminderBusy === item.id} onClick={() => void acknowledgeReminder(item.id)}>我已知晓</Button>}</div>)}
       </Card>}
     </div>
-  )
+    )
+  }
 
   const renderManagement = () => {
     const canDecide = user.permissions.includes('approval:decide')
@@ -2009,6 +2053,10 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
     const handoffRows = management?.handoffs ?? []
     const workflows = management?.workflows ?? []
     const statuses = Array.from(new Set(workflows.map(item => item.status).filter(Boolean)))
+    const approvalTerm = approvalQuery.trim().toLowerCase()
+    const handoffTerm = handoffQuery.trim().toLowerCase()
+    const matchedApprovals = approvalRows.filter(item => !approvalTerm || [item.title, item.workflow_title, item.sku, item.owner_role, item.workflow_type].some(value => String(value || '').toLowerCase().includes(approvalTerm)))
+    const matchedHandoffs = handoffRows.filter(item => !handoffTerm || [item.selection?.title, item.selection?.sku, item.assignee, item.status, item.to_role].some(value => String(value || '').toLowerCase().includes(handoffTerm)))
     const query = workflowQuery.trim().toLowerCase()
     const filteredWorkflows = workflows.filter(item => {
       if (workflowStatus !== 'all' && item.status !== workflowStatus) return false
@@ -2023,15 +2071,17 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
     ]
 
     const renderApprovalsCard = (limit?: number) => {
-      const rows = limit ? approvalRows.slice(0, limit) : approvalRows
-      return <Card className="ops-panel" size="small" title="待审批" extra={<div className="wb-card-actions"><Tag>{approvalRows.length} 条</Tag>{limit && approvalRows.length > limit && <Button size="small" type="link" onClick={() => setManagementView('approvals')}>查看全部</Button>}</div>}>
+      const rows = limit ? matchedApprovals.slice(0, limit) : matchedApprovals
+      return <Card className="ops-panel" size="small" title="待审批" extra={<div className="wb-card-actions"><Tag>{matchedApprovals.length} 条</Tag>{limit && approvalRows.length > limit && <Button size="small" type="link" onClick={() => setManagementView('approvals')}>查看全部</Button>}</div>}>
+        <div className="wb-list-search"><Input size="small" value={approvalQuery} onChange={event => setApprovalQuery(event.target.value)} prefix={<AppIcon name="selection" size={15} />} placeholder="搜索审批标题、SKU、类型或发起岗位" allowClear /></div>
         {rows.length ? <div className="wb-management-list">{rows.map(item => <div className="wb-handoff-row" key={item.id}><div><b>{item.workflow_title || item.title}</b><small>{item.workflow_type} · {item.sku || '—'} · 来源岗位 {item.owner_role || '—'}</small></div><div className="wb-row-actions">{canDecide && <Button size="small" onClick={() => openPage('approvals')}>去审批</Button>}{canRemind && <Button size="small" loading={reminderBusy === item.id} onClick={() => void remindApproval(item)}>催办</Button>}</div></div>)}</div> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="没有待审批事项" />}
       </Card>
     }
 
     const renderHandoffsCard = (limit?: number) => {
-      const rows = limit ? handoffRows.slice(0, limit) : handoffRows
-      return <Card className="ops-panel" size="small" title="上新交接" extra={<div className="wb-card-actions"><Tag>{handoffRows.length} 个</Tag>{limit && handoffRows.length > limit && <Button size="small" type="link" onClick={() => setManagementView('handoffs')}>查看全部</Button>}</div>}>
+      const rows = limit ? matchedHandoffs.slice(0, limit) : matchedHandoffs
+      return <Card className="ops-panel" size="small" title="上新交接" extra={<div className="wb-card-actions"><Tag>{matchedHandoffs.length} 个</Tag>{limit && handoffRows.length > limit && <Button size="small" type="link" onClick={() => setManagementView('handoffs')}>查看全部</Button>}</div>}>
+        <div className="wb-list-search"><Input size="small" value={handoffQuery} onChange={event => setHandoffQuery(event.target.value)} prefix={<AppIcon name="selection" size={15} />} placeholder="搜索交接标题、SKU、负责人或状态" allowClear /></div>
         {rows.length ? rows.map(item => <div className="wb-handoff-row" key={item.id}><div><b>{item.selection?.title || item.selection?.sku || '选品结论'}</b><small>SKU {item.selection?.sku || '—'} · {item.status} · 优先级 {item.priority} · 负责人 {item.assignee || '未分配'}</small></div><div className="wb-row-actions">{canReassign && item.status !== 'completed' && <><Select size="small" value={reassignTargets[item.id] || undefined} placeholder="改派给" style={{ width: 128 }} options={team.filter(member => member.role === item.to_role).map(member => ({ value: member.username, label: `${member.name} · ${member.username}` }))} onChange={value => setReassignTargets(current => ({ ...current, [item.id]: value }))} /><Button size="small" loading={reminderBusy === item.id} disabled={!reassignTargets[item.id]} onClick={() => void reassignHandoffTo(item.id)}>改派</Button></>}{canRemind && <Button size="small" loading={reminderBusy === item.id} onClick={() => void remindHandoff(item)}>催办上新</Button>}{canRemind && item.status === 'pending' && <Button size="small" loading={reminderBusy === item.id} onClick={() => void prioritizeHandoff(item)}>提优先级</Button>}</div></div>) : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无上新交接" />}
       </Card>
     }
@@ -2041,7 +2091,17 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
         <Input size="small" value={workflowQuery} onChange={event => setWorkflowQuery(event.target.value)} prefix={<AppIcon name="selection" size={15} />} placeholder="搜索标题、SKU、岗位或工作流 ID" allowClear />
         <Select size="small" value={workflowStatus} onChange={setWorkflowStatus} options={[{ value: 'all', label: '全部状态' }, ...statuses.map(status => ({ value: status, label: status }))]} />
       </div>
-      {filteredWorkflows.length ? <div className="wb-table-wrap"><table className="wb-table"><thead><tr><th>工作流</th><th>类型</th><th>状态</th><th>SKU</th><th>岗位</th><th>报告</th><th>操作</th></tr></thead><tbody>{filteredWorkflows.slice(0, 50).map(item => <tr key={item.id}><td>{item.title}</td><td>{item.type}</td><td><Tag>{item.status}</Tag></td><td>{item.sku || '—'}</td><td>{item.owner_role || '—'}</td><td>{item.type === 'selection' && item.result.selection_session_id ? <a className="wb-report-link" href={`/api/sessions/${encodeURIComponent(item.result.selection_session_id)}/report.md`} target="_blank" rel="noreferrer">下载报告</a> : '—'}</td><td><Button size="small" onClick={() => void openWorkflowDetail(item.id)}>查看</Button></td></tr>)}</tbody></table></div> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="没有匹配的工作流" />}
+      {filteredWorkflows.length ? <>
+        <div className="wb-table-wrap wb-workflow-table-wrap"><table className="wb-table"><thead><tr><th>工作流</th><th>类型</th><th>状态</th><th>SKU</th><th>岗位</th><th>报告</th><th>操作</th></tr></thead><tbody>{filteredWorkflows.slice(0, 50).map(item => <tr key={item.id}><td>{item.title}</td><td>{item.type}</td><td><Tag>{item.status}</Tag></td><td>{item.sku || '—'}</td><td>{item.owner_role || '—'}</td><td>{item.type === 'selection' && item.result.selection_session_id ? <a className="wb-report-link" href={`/api/sessions/${encodeURIComponent(item.result.selection_session_id)}/report.md`} target="_blank" rel="noreferrer">下载报告</a> : '—'}</td><td><Button size="small" onClick={() => void openWorkflowDetail(item.id)}>查看</Button></td></tr>)}</tbody></table></div>
+        <div className="wb-workflow-cards">{filteredWorkflows.slice(0, 50).map(item => <div className="wb-workflow-card" key={item.id}>
+          <div className="wb-workflow-card-head"><b>{item.title}</b><Tag>{item.status}</Tag></div>
+          <small>{item.type} · SKU {item.sku || '—'} · 岗位 {item.owner_role || '—'}</small>
+          <div className="wb-workflow-card-actions">
+            {item.type === 'selection' && item.result.selection_session_id ? <a className="wb-report-link" href={`/api/sessions/${encodeURIComponent(item.result.selection_session_id)}/report.md`} target="_blank" rel="noreferrer">下载报告</a> : <span className="wb-note">无报告</span>}
+            <Button size="small" onClick={() => void openWorkflowDetail(item.id)}>查看</Button>
+          </div>
+        </div>)}</div>
+      </> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="没有匹配的工作流" />}
     </Card>
 
     return <div className="wb-page-stack">

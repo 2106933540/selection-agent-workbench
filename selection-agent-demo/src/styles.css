@@ -1594,3 +1594,50 @@ html[data-theme="blue"] .ant-segmented-item-selected {
   .wb-chat-compact-copy h3 { font-size: 19px; }
 }
 
+/* Chat productivity: copy, retry, typing and auto-growing composer. */
+.wb-chat-message-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin-top: 8px; }
+.wb-chat-message-actions .ant-btn { height: 26px; padding: 0 8px; border-radius: 8px; font-size: 11px; color: var(--text-tertiary) !important; }
+.wb-chat-message-actions .ant-btn:hover { color: #ffffff !important; background: rgba(111, 161, 255, 0.12) !important; }
+.wb-chat-typing { display: flex; align-items: center; gap: 10px; }
+.wb-typing-dots { display: inline-flex; align-items: center; gap: 4px; padding: 4px 0; }
+.wb-typing-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--brand-ink); animation: wb-typing 1.1s ease-in-out infinite; }
+.wb-typing-dots i:nth-child(2) { animation-delay: 0.16s; }
+.wb-typing-dots i:nth-child(3) { animation-delay: 0.32s; }
+@keyframes wb-typing {
+  0%, 70%, 100% { opacity: 0.28; transform: translateY(0); }
+  35% { opacity: 1; transform: translateY(-2px); }
+}
+.wb-composer textarea { resize: none; }
+.wb-composer > .ant-input { line-height: 1.65; }
+.ops-example-prompts button:disabled { opacity: 0.45; cursor: not-allowed; transform: none !important; }
+
+/* List search, mobile workflow cards and chart affordances. */
+.wb-list-search { display: flex; margin-bottom: 10px; }
+.wb-list-search .ant-input-affix-wrapper { width: min(100%, 380px); }
+.wb-workflow-cards { display: none; }
+.wb-workflow-card {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: rgba(175, 205, 245, 0.035);
+}
+.wb-workflow-card-head, .wb-workflow-card-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.wb-workflow-card-head b { min-width: 0; color: var(--text-primary); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wb-workflow-card > small { color: var(--text-tertiary); font-size: 11px; line-height: 1.6; }
+.wb-workflow-card-actions .ant-btn { flex: none; }
+.wb-donut-segment circle { cursor: pointer; transition: stroke-width 180ms var(--ease), filter 180ms var(--ease); }
+.wb-donut-segment:hover circle { stroke-width: 17; filter: brightness(1.1); }
+.wb-bar-row { border-radius: 8px; transition: background-color 180ms var(--ease); }
+.wb-bar-row:hover { background: rgba(111, 161, 255, 0.07); }
+.wb-bar-fill { transition: width 300ms var(--ease), filter 180ms var(--ease); }
+.wb-bar-row:hover .wb-bar-fill { filter: brightness(1.12); }
+
+@media (max-width: 760px) {
+  .wb-workflow-table-wrap { display: none; }
+  .wb-workflow-cards { display: grid; gap: 10px; }
+  .wb-list-search .ant-input-affix-wrapper { width: 100%; }
+}
+
+.wb-chat-markdown-fallback { margin: 0; white-space: pre-wrap; line-height: 1.7; }
