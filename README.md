@@ -94,9 +94,9 @@ AUTH_TEAM_JSON=[{"id":"u_listing_a","username":"listing_a","name":"上新-A","ro
 需要 Python 3.11+。在 PowerShell 运行：
 
 ```powershell
-cd E:\demo\selection-agent-backend\backend
+cd selection-agent-backend/backend
 python -m pip install -r requirements.txt
-Copy-Item .env.example .env
+Copy-Item .env.example .env    # macOS/Linux 使用 cp .env.example .env
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
@@ -116,20 +116,20 @@ MODEL_NAME=deepseek-chat
 需要 Node.js。项目依赖已经安装时，在 PowerShell 运行：
 
 ```powershell
-cd E:\demo\selection-agent-demo
-& "C:\Users\37806\.cache\codex-runtimes\codex-primary-runtime\dependencies\node\bin\node.exe" ".\node_modules\vite\bin\vite.js" --host 127.0.0.1
+cd selection-agent-demo
+npm install
+npm run dev
 ```
 
-打开 Vite 输出的本地地址（默认 `http://127.0.0.1:5179`）。普通 Node 安装也可以使用 `npm install`、`npm run dev`。
+打开 Vite 输出的本地地址（默认 `http://127.0.0.1:5179`），前端通过 `/api` 代理到本机 8000。
 
 ### 构建与测试
 
 ```powershell
-cd E:\demo\selection-agent-demo
-& ".\node_modules\.bin\tsc.cmd" -b --force
-& ".\node_modules\.bin\vite.cmd" build
+cd selection-agent-demo
+npm run build
 
-cd E:\demo\selection-agent-backend\backend
+cd ../selection-agent-backend/backend
 python -m compileall -q app
 python -m pytest -q
 ```
