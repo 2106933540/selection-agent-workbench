@@ -20,6 +20,7 @@ def test_workspace_storage_round_trip(tmp_path, monkeypatch):
 
     empty = client.get("/api/ops/workspace").json()
     assert empty["materials"] == [] and empty["tasks"] == [] and empty["feedback"] == []
+    assert empty["products"] == []
 
     materials = client.put(
         "/api/ops/materials",

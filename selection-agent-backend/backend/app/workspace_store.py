@@ -144,7 +144,6 @@ def _migrate_legacy(conn: sqlite3.Connection) -> None:
     for product in data.get("products") or []:
         product_id = str(product.get("id") or product.get("product_id") or DEFAULT_PRODUCT_ID)
         _ensure_product(conn, product_id, sku=str(product.get("sku") or product_id))
-    _ensure_product(conn, DEFAULT_PRODUCT_ID)
     for index, material in enumerate(data.get("materials") or []):
         product_id = str(material.get("product_id") or DEFAULT_PRODUCT_ID)
         _ensure_product(conn, product_id)
