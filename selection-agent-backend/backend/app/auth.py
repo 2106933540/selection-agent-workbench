@@ -16,6 +16,7 @@ from typing import Any
 from fastapi import Depends, HTTPException, Request
 
 from app.config import settings
+from app.org_scope import set_org
 
 SESSION_COOKIE = "ops_session"
 TOKEN_TTL_SECONDS = 12 * 60 * 60
@@ -86,12 +87,12 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
 
 # 本地演示账号。上线前必须替换为组织身份系统，且不要在生产环境启用这些口令。
 DEMO_USERS: tuple[dict[str, str], ...] = (
-    {"id": "u_operator", "username": "operator", "password": "operator123", "name": "运营-小张", "role": "operator"},
-    {"id": "u_operator2", "username": "operator2", "password": "operator123", "name": "运营-小李", "role": "operator"},
-    {"id": "u_listing", "username": "listing", "password": "listing123", "name": "上新-小李", "role": "listing"},
-    {"id": "u_listing2", "username": "listing2", "password": "listing123", "name": "上新-小王", "role": "listing"},
-    {"id": "u_manager", "username": "manager", "password": "manager123", "name": "主决策-王总", "role": "manager"},
-    {"id": "u_admin", "username": "admin", "password": "admin123", "name": "管理员", "role": "admin"},
+    {"id": "u_operator", "username": "operator", "password": "operator123", "name": "运营-小张", "role": "operator", "org": "demo", "team": "demo"},
+    {"id": "u_operator2", "username": "operator2", "password": "operator123", "name": "运营-小李", "role": "operator", "org": "demo", "team": "demo"},
+    {"id": "u_listing", "username": "listing", "password": "listing123", "name": "上新-小李", "role": "listing", "org": "demo", "team": "demo"},
+    {"id": "u_listing2", "username": "listing2", "password": "listing123", "name": "上新-小王", "role": "listing", "org": "demo", "team": "demo"},
+    {"id": "u_manager", "username": "manager", "password": "manager123", "name": "主决策-王总", "role": "manager", "org": "demo", "team": "demo"},
+    {"id": "u_admin", "username": "admin", "password": "admin123", "name": "管理员", "role": "admin", "org": "demo", "team": "demo"},
 )
 
 ROLE_LABELS = {
@@ -106,9 +107,23 @@ def _password_hash(password: str, salt: str) -> str:
     return hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 120_000).hex()
 
 
+def team_accounts() -> tuple[dict[str, str], ...]:
+    configured: list[dict[str, str]] = []
+    if settings.auth_team_json.strip():
+        try:
+            parsed = json.loads(settings.auth_team_json)
+            if isinstance(parsed, list):
+                configured = [item for item in parsed if isinstance(item, dict) and item.get("username") and item.get("role")]
+        except json.JSONDecodeError:
+            configured = []
+    if configured:
+        return tuple(configured)
+    return DEMO_USERS if settings.auth_demo_enabled else ()
+
+
 def _account(username: str) -> dict[str, str] | None:
-    for item in DEMO_USERS:
-        if item["username"] == username:
+    for item in team_accounts():
+        if item.get("username") == username:
             return item
     return None
 
@@ -133,7 +148,7 @@ def public_user(account: dict[str, str]) -> dict[str, Any]:
         "role": role,
         "role_label": ROLE_LABELS.get(role, role),
         "permissions": sorted(ROLE_PERMISSIONS.get(role, frozenset())),
-        "scope": {"org": "demo", "packs": ["*"], "categories": ["*"], "channels": ["*"]},
+        "scope": {"org": account.get("org", "demo"), "team": account.get("team", ""), "packs": ["*"], "categories": ["*"], "channels": ["*"]},
     }
 
 
@@ -178,6 +193,48 @@ def decode_session_token(token: str | None) -> dict[str, Any] | None:
     return public_user(account)
 
 
+def _proxy_user(request: Request) -> dict[str, Any] | None:
+    """信任 oauth2-proxy / OIDC 网关转发身份；要求共享密钥，缺失即失败关闭。"""
+    if not settings.auth_proxy_secret:
+        return None
+    supplied = request.headers.get("X-Ops-Proxy-Secret", "")
+    if not hmac.compare_digest(supplied, settings.auth_proxy_secret):
+        return None
+    username = (request.headers.get("X-Auth-Request-User") or request.headers.get("X-Forwarded-User") or "").strip()
+    role = (request.headers.get("X-Ops-Role") or request.headers.get("X-Auth-Request-Role") or "").strip()
+    if not username or role not in ROLE_PERMISSIONS:
+        return None
+    return public_user({
+        "id": f"ext:{username}",
+        "username": username,
+        "name": (request.headers.get("X-Forwarded-Name") or username).strip(),
+        "role": role,
+        "org": (request.headers.get("X-Ops-Org") or "demo").strip() or "demo",
+        "team": (request.headers.get("X-Ops-Team") or "").strip(),
+    })
+
+
+def validate_auth_settings() -> None:
+    """生产环境启动保护：禁止演示账号、测试绕过和默认 HMAC 密钥。"""
+    if settings.environment.strip().lower() not in {"production", "prod"}:
+        return
+    if settings.auth_disabled:
+        raise RuntimeError("生产环境禁止 AUTH_DISABLED=1")
+    if settings.auth_demo_enabled:
+        raise RuntimeError("生产环境禁止 AUTH_DEMO_ENABLED=true")
+    if settings.auth_mode != "proxy":
+        raise RuntimeError("生产环境必须使用 AUTH_MODE=proxy 接入 OIDC/SSO 网关")
+    if not settings.auth_proxy_secret:
+        raise RuntimeError("生产环境 AUTH_PROXY_SECRET 不能为空")
+    if settings.auth_secret == "dev-only-change-me" or len(settings.auth_secret) < 32:
+        raise RuntimeError("生产环境必须配置至少 32 字符的 AUTH_SECRET")
+
+
+def organization_ids() -> list[str]:
+    values = {str(item.get("org") or "demo") for item in team_accounts()}
+    return sorted(value for value in values if value)
+
+
 def _local_test_user() -> dict[str, Any]:
     account = _account("admin")
     if account is None:  # pragma: no cover - defensive
@@ -192,12 +249,22 @@ def _local_test_user() -> dict[str, Any]:
 
 def get_optional_user(request: Request) -> dict[str, Any] | None:
     if settings.auth_disabled:
-        return _local_test_user()
+        user = _local_test_user()
+        set_org(user["scope"]["org"])
+        return user
+    if settings.auth_mode == "proxy":
+        user = _proxy_user(request)
+        if user:
+            set_org(user["scope"]["org"])
+        return user
     token = request.cookies.get(SESSION_COOKIE)
     header = request.headers.get("Authorization", "")
     if header.lower().startswith("bearer "):
         token = header[7:].strip()
-    return decode_session_token(token)
+    user = decode_session_token(token)
+    if user:
+        set_org(user["scope"]["org"])
+    return user
 
 
 def get_current_user(request: Request) -> dict[str, Any]:
@@ -220,8 +287,3 @@ def require_permission(permission: str):
 def user_by_username(username: str) -> dict[str, Any] | None:
     account = _account(username)
     return public_user(account) if account else None
-
-
-def demo_accounts() -> list[dict[str, Any]]:
-    return [public_user(item) for item in DEMO_USERS]
-

@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 
 os.environ.setdefault("AUTH_DISABLED", "1")
+os.environ.setdefault("AUTO_ESCALATION_ENABLED", "0")
 
 import pytest
 

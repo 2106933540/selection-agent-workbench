@@ -44,12 +44,33 @@ export type Reminder = {
   created_by: string
   created_at: string
   due_at: string
+  source: string
+  dedupe_key: string
   resolved_at: string
+}
+
+export type SlaStatus = {
+  auto_escalation_enabled: boolean
+  interval_minutes: number
+  approval_sla_hours: number
+  handoff_sla_hours: number
+  reminder_sla_hours: number
+  pending_selection_confirmations: number
+  pending_approvals: number
+  pending_approvals_overdue: number
+  pending_handoffs: number
+  unassigned_handoffs: number
+  pending_handoffs_overdue: number
+  accepted_handoffs_stale: number
+  open_reminders: number
+  open_reminders_overdue: number
+  checked_at: string
 }
 
 export type ManagementOverview = {
   generated_at: string
   counts: Record<string, number>
+  sla: SlaStatus
   workflows: WorkflowSummary[]
   approvals: ApprovalItem[]
   handoffs: Handoff[]
@@ -131,7 +152,16 @@ export async function setHandoffPriority(handoffId: string, priority: string, du
   return payload.handoff as Handoff
 }
 
-export async function sendManagementChat(message: string): Promise<{ answer: string; model?: string; usage?: Record<string, any> }> {
+export async function runEscalation(note = ''): Promise<{ created_count: number; snapshot: SlaStatus }> {
+  return jsonOrThrow(await fetch('/api/management/escalate', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ note }),
+  }))
+}
+
+export async function sendManagementChat(message: string): Promise<{ answer: string; model?: string; usage?: Record<string, any>; actions?: Record<string, any>[] }> {
   return jsonOrThrow(await fetch('/api/management/agent/chat', {
     method: 'POST',
     credentials: 'include',

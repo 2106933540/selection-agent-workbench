@@ -7,7 +7,7 @@ import { runMarketComparison, type MarketComparisonResult } from './marketApi'
 import { fetchIndustryPacks, type IndustryPack } from './industryApi'
 import type { AuthUser } from './authApi'
 import SelectionCharts from './charts'
-import { acceptHandoff, ackReminder, createReminder, fetchHandoffs, fetchManagementOverview, fetchMyReminders, fetchTeam, reassignHandoff, sendManagementChat, setHandoffPriority, type Handoff, type ManagementOverview, type Reminder, type TeamMember } from './managementApi'
+import { acceptHandoff, ackReminder, createReminder, fetchHandoffs, fetchManagementOverview, fetchMyReminders, fetchTeam, reassignHandoff, runEscalation, sendManagementChat, setHandoffPriority, type Handoff, type ManagementOverview, type Reminder, type TeamMember } from './managementApi'
 import { confirmSelection, controlWorkflow, decideApproval, decideApprovalBatch, fetchApprovals, fetchWorkflow, fetchWorkflows, importSelectionWorkflow, runPostLaunchReview, type ApprovalItem, type ReviewResult, type WorkflowRecord, type WorkflowSummary } from './workflowApi'
 
 type Domain = 'selection' | 'listing' | 'voice' | 'general'
@@ -277,6 +277,8 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
   const [reminderBusy, setReminderBusy] = useState('')
   const [team, setTeam] = useState<TeamMember[]>([])
   const [reassignTargets, setReassignTargets] = useState<Record<string, string>>({})
+  const [escalationBusy, setEscalationBusy] = useState(false)
+  const [managementActions, setManagementActions] = useState<Record<string, any>[]>([])
   const [threads, setThreads] = useState<OpsThread[]>(() => readJson(THREAD_KEY, []))
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null)
   const [tasks, setTasks] = useState<Task[]>(() => readJson(TASK_KEY, emptyTasks))
@@ -420,21 +422,36 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
       setHandoffBusy('')
     }
   }
-  const sendManagementMessage = async () => {
-    const question = managementQuestion.trim()
+  const sendManagementMessage = async (override?: string) => {
+    const question = (override ?? managementQuestion).trim()
     if (!question) return
     setManagementChatLoading(true)
     setManagementChatError('')
     try {
       const payload = await sendManagementChat(question)
       setManagementAnswer(payload.answer || '')
+      setManagementActions(Array.isArray(payload.actions) ? payload.actions : [])
       setManagementQuestion('')
+      if (payload.actions?.length) await loadManagement()
     } catch (err) {
       setManagementChatError((err as Error).message)
     } finally {
       setManagementChatLoading(false)
     }
   }
+  const handleRunEscalation = async () => {
+    setEscalationBusy(true)
+    try {
+      const result = await runEscalation('主决策手动触发')
+      message.success(`升级检查完成，新建 ${result.created_count ?? 0} 条提醒`)
+      await loadManagement()
+    } catch (err) {
+      message.error((err as Error).message)
+    } finally {
+      setEscalationBusy(false)
+    }
+  }
+
   const remindApproval = async (approval: ApprovalItem) => {
     const target = approval.owner_role || (approval.workflow_type === 'selection' ? 'operator' : 'listing')
     setReminderBusy(approval.id)
@@ -1200,6 +1217,9 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
   const activeThread = threads.find(thread => thread.id === activeThreadId) ?? null
   const isConversationPage = isDomainPage(page)
   const showTabs = page === 'selection' || page === 'listing'
+  const visibleTabItems = (user.role === 'operator' || user.role === 'listing')
+    ? tabItems.filter(item => item.id === 'chat' || item.id === 'result')
+    : tabItems
   const selectionConclusions = Array.isArray(selectionResult?.report?.conclusions) ? selectionResult.report.conclusions as Record<string, any>[] : []
   const effectiveListingSku = selectionConclusions.some(row => String(row.sku) === listingSku)
     ? listingSku
@@ -1286,6 +1306,32 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
       </div>
     </Card>
   )
+
+  const renderSelectionSteps = () => {
+    if (page !== 'selection' || user.role !== 'operator') return null
+    const stepState = (done: boolean, active: boolean) => done ? 'done' : active ? 'active' : 'pending'
+    return <Card className="ops-panel wb-task-guide" size="small" title="运营任务进度" extra={<Tag>{selectionConfirmed ? '已确认，等待主决策' : selectionResult ? '待确认' : selectionLoading ? '分析中' : '待运行'}</Tag>}>
+      <p className="wb-note">运营只负责把品判断清楚并确认结论；选品审批通过后系统自动交接到上新工作台。</p>
+      <div className="wb-task-steps">
+        <div className={`wb-task-step ${stepState(materials.length > 0, materials.length === 0)}`}>
+          <span>1</span><div><b>准备资料</b><small>{materials.length} 份材料 · 可上传或使用行业样例</small></div>
+          <Button size="small" onClick={() => { setTab('chat'); inputRef.current?.click() }}>上传资料</Button>
+        </div>
+        <div className={`wb-task-step ${stepState(!!selectionResult, !selectionResult && !selectionLoading)}`}>
+          <span>2</span><div><b>运行选品分析</b><small>{selectionLoading ? 'Agent 正在分析…' : selectionResult ? '结果已生成' : '输出结论、风险、缺口和图表'}</small></div>
+          <Button size="small" type={!selectionResult ? 'primary' : 'default'} loading={selectionLoading} onClick={() => void runSelectionPipeline()}>运行分析</Button>
+        </div>
+        <div className={`wb-task-step ${stepState(selectionConfirmed, !!selectionResult && !selectionConfirmed)}`}>
+          <span>3</span><div><b>确认选品结论</b><small>{selectionConfirmed ? '运营已确认' : '确认后主决策才能审批'}</small></div>
+          <Button size="small" disabled={!selectionResult || selectionConfirmed} onClick={() => { setTab('result'); void confirmCurrentSelection() }}>确认结论</Button>
+        </div>
+        <div className={`wb-task-step ${stepState(false, selectionConfirmed)}`}>
+          <span>4</span><div><b>主决策审批并交接</b><small>审批通过后自动生成上新任务</small></div>
+          <Button size="small" disabled={!selectionConfirmed} onClick={() => { setPage('workspace') }}>查看我的任务</Button>
+        </div>
+      </div>
+    </Card>
+  }
 
   const renderConversation = () => (
     <section className="ops-ask-panel ops-domain-chat wb-chat">
@@ -1846,13 +1892,25 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
           <div><small>催办未处理</small><strong>{counts.open_reminders ?? 0}</strong></div>
         </div>
       </Card>
+      {management?.sla && <Card className="ops-panel" size="small" title="SLA 自动升级" extra={<Tag color={management.sla.pending_handoffs_overdue || management.sla.pending_approvals_overdue ? 'orange' : 'green'}>{management.sla.auto_escalation_enabled ? `每 ${management.sla.interval_minutes} 分钟巡检` : '已关闭'}</Tag>}>
+        <p className="wb-note">后台只生成催办提醒，不会自动审批或发布；对超时未审批、未分配/未接手交接和未处理催办进行幂等升级。</p>
+        <div className="wb-metric-grid">
+          <div><small>待运营确认</small><strong>{management.sla.pending_selection_confirmations}</strong></div>
+          <div><small>审批超时</small><strong>{management.sla.pending_approvals_overdue}</strong></div>
+          <div><small>未分配交接</small><strong>{management.sla.unassigned_handoffs}</strong></div>
+          <div><small>交接超时</small><strong>{management.sla.pending_handoffs_overdue}</strong></div>
+          <div><small>催办超时</small><strong>{management.sla.open_reminders_overdue}</strong></div>
+        </div>
+        {user.permissions.includes('task:escalate') && <div className="wb-home-actions"><Button size="small" loading={escalationBusy} onClick={() => void handleRunEscalation()}>立即检查</Button><span className="wb-note">审批 SLA {management.sla.approval_sla_hours}h · 交接 SLA {management.sla.handoff_sla_hours}h</span></div>}
+      </Card>}
       <div className="wb-home-grid">
-        <Card className="ops-panel wb-management-chat" size="small" title="问管理 Agent" extra={<Tag>只读</Tag>}>
-          <p className="wb-note">问整体进度、待决策事项、风险、卡点和谁在等谁。审批、催办和改派使用右侧或下方操作。</p>
-          <Input.TextArea rows={3} value={managementQuestion} onChange={event => setManagementQuestion(event.target.value)} placeholder="例如：今天有哪些需要我拍板？有没有卡住的项目？" />
-          <div className="wb-home-actions"><Button type="primary" loading={managementChatLoading} onClick={() => void sendManagementMessage()}>发送</Button></div>
+        <Card className="ops-panel wb-management-chat" size="small" title="问管理 Agent" extra={<Tag color="blue">查询 + 管理动作</Tag>}>
+          <p className="wb-note">问整体进度、待决策事项、风险和卡点；也可以直接输入“催办上新”“催办待审批”“改派 交接ID或SKU 给 listing2”“运行升级检查”。不会自动审批或发布。</p>
+          <Input.TextArea rows={3} value={managementQuestion} onChange={event => setManagementQuestion(event.target.value)} placeholder="例如：今天有哪些需要我拍板？或：催办待审批" />
+          <div className="wb-home-actions"><Button type="primary" loading={managementChatLoading} onClick={() => void sendManagementMessage()}>发送</Button><Button size="small" onClick={() => void sendManagementMessage('催办待审批')}>催办待审批</Button><Button size="small" onClick={() => void sendManagementMessage('催办上新')}>催办上新</Button><Button size="small" onClick={() => void sendManagementMessage('运行升级检查')}>升级检查</Button></div>
           {managementChatError && <p className="wb-error">{managementChatError}</p>}
           {managementAnswer && <div className="wb-management-answer"><b>管理 Agent</b><p>{managementAnswer}</p></div>}
+          {managementActions.length > 0 && <p className="wb-agent-action-result">已实际执行：{managementActions.map(action => action.type).join(' / ')}</p>}
         </Card>
         <Card className="ops-panel" size="small" title="催办与提醒" extra={<Tag>{management?.reminders?.length ?? 0} 条</Tag>}>
           {management?.reminders?.length ? <div className="wb-reminder-list">{management.reminders.slice(0, 6).map(item => <div className="wb-reminder-row" key={item.id}><div><b>{item.message}</b><small>{item.target_role} · {item.level} · {item.status}</small></div><Tag>{item.status === 'open' ? '未处理' : '已确认'}</Tag></div>)}</div> : <p className="wb-note">还没有催办记录。待审批和待接手上新可以直接点“催办”。</p>}
@@ -1939,8 +1997,8 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
             <Tag className="wb-chip wb-chip-model">{llmMode ? `模型 ${llmMode}` : '模型待检测'}</Tag>
           </div>
         </header>
-        {showTabs && <nav className="wb-tabs">{tabItems.map(item => <button type="button" key={item.id} className={`wb-tab ${tab === item.id ? 'active' : ''}`} onClick={() => setTab(item.id)}>{item.label}</button>)}</nav>}
-        <div className="wb-content">{content}</div>
+        {showTabs && <nav className="wb-tabs">{visibleTabItems.map(item => <button type="button" key={item.id} className={`wb-tab ${tab === item.id ? 'active' : ''}`} onClick={() => setTab(item.id)}>{item.label}</button>)}</nav>}
+        <div className="wb-content">{page === 'selection' && user.role === 'operator' && renderSelectionSteps()}{content}</div>
       </main>
     </div>
     <input ref={inputRef} type="file" accept=".txt,.md,.csv" hidden onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void onUpload(file) }} />

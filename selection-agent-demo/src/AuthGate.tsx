@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Button, Input, message } from 'antd'
 import App from './App'
-import { fetchDemoAccounts, fetchMe, login, logout, type AuthUser, type DemoAccount } from './authApi'
+import { fetchAuthConfig, fetchDemoAccounts, fetchMe, login, logout, type AuthConfig, type AuthUser, type DemoAccount } from './authApi'
 
 export default function AuthGate() {
   const [user, setUser] = useState<AuthUser | null>(null)
@@ -11,6 +11,7 @@ export default function AuthGate() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [accounts, setAccounts] = useState<DemoAccount[]>([])
+  const [authConfig, setAuthConfig] = useState<AuthConfig | null>(null)
 
   useEffect(() => {
     let active = true
@@ -19,8 +20,15 @@ export default function AuthGate() {
       .catch(err => { if (active) setError((err as Error).message) })
       .finally(() => { if (active) setChecking(false) })
     fetchDemoAccounts().then(items => { if (active) setAccounts(items) }).catch(() => undefined)
+    fetchAuthConfig().then(config => { if (active) setAuthConfig(config) }).catch(() => undefined)
     return () => { active = false }
   }, [])
+
+  useEffect(() => {
+    if (!checking && !user && authConfig?.mode === 'proxy' && authConfig.login_url) {
+      window.location.assign(authConfig.login_url)
+    }
+  }, [checking, user, authConfig])
 
   const submit = async (nextUsername = username, nextPassword = password) => {
     if (!nextUsername.trim() || !nextPassword) {
@@ -41,7 +49,7 @@ export default function AuthGate() {
   }
 
   const signOut = async () => {
-    await logout()
+    const logoutUrl = await logout()
     // 浏览器本地只保存当前页面缓存；退出时清理，避免同一浏览器换岗位后看到上一个岗位的选品/上新结果。
     const localKeys = [
       'ops-agent.tasks.v1', 'ops-agent.listing-materials.v1', 'ops-agent.conversations.v1',
@@ -52,6 +60,7 @@ export default function AuthGate() {
     setUser(null)
     setPassword('')
     setError('')
+    if (logoutUrl) window.location.assign(logoutUrl)
   }
 
   if (checking) {
@@ -59,6 +68,10 @@ export default function AuthGate() {
   }
 
   if (user) return <App user={user} onLogout={signOut} />
+
+  if (authConfig?.mode === 'proxy') {
+    return <div className="auth-gate"><div className="auth-card"><div className="auth-brand"><span className="ops-mark">O</span><div><b>运营 Agent</b><small>企业 SSO</small></div></div><h1>正在通过 SSO 登录</h1><p className="auth-subtitle">本部署由企业身份网关认证。若未自动跳转，请打开 {authConfig.login_url || '/oauth2/start'}。</p></div></div>
+  }
 
   return (
     <div className="auth-gate">

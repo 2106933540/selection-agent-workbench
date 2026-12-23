@@ -18,6 +18,8 @@ class LoginRequest(BaseModel):
 
 @router.post("/login")
 def login(payload: LoginRequest, response: Response) -> dict:
+    if settings.auth_mode != "local":
+        raise HTTPException(status_code=403, detail="当前为 SSO 网关模式，请通过身份网关登录")
     user = auth.authenticate(payload.username, payload.password)
     if not user:
         raise HTTPException(status_code=401, detail="账号或密码不正确")
@@ -37,6 +39,8 @@ def login(payload: LoginRequest, response: Response) -> dict:
 @router.post("/logout")
 def logout(response: Response) -> dict:
     response.delete_cookie(auth.SESSION_COOKIE, path="/")
+    if settings.auth_mode == "proxy":
+        return {"ok": True, "logout_url": settings.auth_proxy_logout_url}
     return {"ok": True}
 
 
@@ -47,17 +51,29 @@ def me(user: dict = Depends(auth.get_current_user)) -> dict:
 
 @router.get("/demo-accounts")
 def demo_accounts() -> dict:
-    if not settings.auth_demo_enabled:
+    if settings.auth_mode != "local" or not settings.auth_demo_enabled:
         return {"accounts": []}
     return {
         "accounts": [
             {
                 "username": item["username"],
-                "password": item["password"],
+                "password": item.get("password", ""),
                 "name": item["name"],
                 "role": item["role"],
                 "role_label": auth.ROLE_LABELS.get(item["role"], item["role"]),
+                "org": item.get("org", "demo"),
             }
-            for item in auth.DEMO_USERS
+            for item in auth.team_accounts()
         ]
+    }
+
+
+@router.get("/config")
+def auth_config() -> dict:
+    return {
+        "mode": settings.auth_mode,
+        "environment": settings.environment,
+        "demo_enabled": settings.auth_demo_enabled and settings.auth_mode == "local",
+        "login_url": settings.auth_proxy_login_url if settings.auth_mode == "proxy" else "",
+        "logout_url": settings.auth_proxy_logout_url if settings.auth_mode == "proxy" else "",
     }

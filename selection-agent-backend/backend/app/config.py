@@ -32,9 +32,22 @@ class Settings(BaseSettings):
 
     # 本机演示默认启用登录；测试通过 AUTH_DISABLED=1 使用本地测试身份。
     # 生产环境必须使用 SSO/OIDC，并替换 auth_secret。
+    environment: str = "development"  # development | production
+    auth_mode: str = "local"  # local | proxy（由 oauth2-proxy / OIDC 网关终止 SSO）
     auth_disabled: bool = False
     auth_secret: str = "dev-only-change-me"
     auth_demo_enabled: bool = True
+    auth_proxy_secret: str = ""
+    auth_proxy_login_url: str = "/oauth2/start?rd=/"
+    auth_proxy_logout_url: str = "/oauth2/sign_out"
+    auth_team_json: str = ""
+
+    # 主决策 SLA：后台定期扫描待审批/未接手交接/未处理催办，生成幂等升级提醒。
+    auto_escalation_enabled: bool = True
+    escalation_interval_minutes: int = 15
+    approval_sla_hours: float = 24.0
+    handoff_sla_hours: float = 48.0
+    reminder_sla_hours: float = 24.0
 
     # 数据接入：文件 / 只读数据库并行支持
     database_url: str = DEFAULT_DATABASE_URL

@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from contextlib import asynccontextmanager
@@ -17,13 +18,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 
-from app import industry
-from app.auth import get_current_user, require_permission
+from app import escalation, industry
+from app.auth import get_current_user, organization_ids, require_permission, validate_auth_settings
 from app.auth_router import router as auth_router
 from app.agent.loop import AgentRunner
 from app.chat.nodes import build_agent_suggestions, fork_state_for_recalc
 from app.chat.router import router as chat_router
 from app.config import SAMPLE_DIR, settings
+from app.org_scope import organization
 from app.datasource.database import DatabaseSource
 from app.datasource.files import infer_material_type
 from app.listing import router as listing_router
@@ -39,12 +41,44 @@ from app.usage import usage_summary
 from app.integrations_router import router as integrations_router
 from app.market import router as market_router
 from app.workflows.router import router as workflows_router
+from app.workflows import store as workflow_store
 
 logger = logging.getLogger(__name__)
+validate_auth_settings()
 scenario = load_scenario()
 
 
-app = FastAPI(title=scenario.name, version="0.3.0")
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """后台 SLA 巡检：只写提醒，不执行审批、发布或规则变更。"""
+    task: asyncio.Task[Any] | None = None
+    if settings.auto_escalation_enabled:
+        async def monitor() -> None:
+            while True:
+                try:
+                    organizations = sorted(set(await asyncio.to_thread(workflow_store.list_organizations)) | set(organization_ids())) or ["demo"]
+                    for org in organizations:
+                        with organization(org):
+                            await asyncio.to_thread(escalation.run_auto_escalation)
+                except asyncio.CancelledError:
+                    raise
+                except Exception:
+                    logger.exception("自动 SLA 巡检失败")
+                await asyncio.sleep(max(1, settings.escalation_interval_minutes) * 60)
+
+        task = asyncio.create_task(monitor())
+    try:
+        yield
+    finally:
+        if task:
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+
+
+app = FastAPI(title=scenario.name, version="0.3.0", lifespan=lifespan)
 
 # 开发期跨域：显式允许 Vite 5173，并放行本机其它端口（如 5179 演示页）
 app.add_middleware(

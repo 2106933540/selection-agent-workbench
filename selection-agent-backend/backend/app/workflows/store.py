@@ -12,6 +12,7 @@ from typing import Any
 from uuid import uuid4
 
 from app.config import RUNS_DIR, settings
+from app.org_scope import current_org
 
 WORKFLOW_DB = RUNS_DIR / "workflows.sqlite3"
 
@@ -35,7 +36,8 @@ CREATE TABLE IF NOT EXISTS workflows (
     manual_owner TEXT DEFAULT '',
     control_reason TEXT DEFAULT '',
     created_by TEXT DEFAULT '',
-    owner_role TEXT DEFAULT ''
+    owner_role TEXT DEFAULT '',
+    org_id TEXT DEFAULT 'demo'
 );
 CREATE TABLE IF NOT EXISTS workflow_steps (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -122,6 +124,9 @@ CREATE TABLE IF NOT EXISTS reminders (
     created_by TEXT DEFAULT '',
     created_at TEXT NOT NULL,
     due_at TEXT DEFAULT '',
+    source TEXT DEFAULT '',
+    dedupe_key TEXT DEFAULT '',
+    org_id TEXT DEFAULT 'demo',
     resolved_at TEXT DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_reminders_status ON reminders(status, target_role);
@@ -145,6 +150,7 @@ def _connect() -> sqlite3.Connection:
     conn.executescript(_SCHEMA)
     _ensure_columns(conn)
     _ensure_handoff_columns(conn)
+    _ensure_reminder_columns(conn)
     return conn
 
 
@@ -156,9 +162,14 @@ def _ensure_columns(conn: sqlite3.Connection) -> None:
         "control_reason": "ALTER TABLE workflows ADD COLUMN control_reason TEXT DEFAULT ''",
         "created_by": "ALTER TABLE workflows ADD COLUMN created_by TEXT DEFAULT ''",
         "owner_role": "ALTER TABLE workflows ADD COLUMN owner_role TEXT DEFAULT ''",
+        "org_id": "ALTER TABLE workflows ADD COLUMN org_id TEXT DEFAULT 'demo'",
     }.items():
         if name not in columns:
-            conn.execute(ddl)
+            try:
+                conn.execute(ddl)
+            except sqlite3.OperationalError as exc:
+                if "duplicate column" not in str(exc).lower():
+                    raise
 
 
 def _ensure_handoff_columns(conn: sqlite3.Connection) -> None:
@@ -169,7 +180,27 @@ def _ensure_handoff_columns(conn: sqlite3.Connection) -> None:
         "assigned_at": "ALTER TABLE handoffs ADD COLUMN assigned_at TEXT DEFAULT ''",
     }.items():
         if name not in columns:
-            conn.execute(ddl)
+            try:
+                conn.execute(ddl)
+            except sqlite3.OperationalError as exc:
+                if "duplicate column" not in str(exc).lower():
+                    raise
+
+
+
+def _ensure_reminder_columns(conn: sqlite3.Connection) -> None:
+    columns = {row["name"] for row in conn.execute("PRAGMA table_info(reminders)").fetchall()}
+    for name, ddl in {
+        "source": "ALTER TABLE reminders ADD COLUMN source TEXT DEFAULT ''",
+        "dedupe_key": "ALTER TABLE reminders ADD COLUMN dedupe_key TEXT DEFAULT ''",
+        "org_id": "ALTER TABLE reminders ADD COLUMN org_id TEXT DEFAULT 'demo'",
+    }.items():
+        if name not in columns:
+            try:
+                conn.execute(ddl)
+            except sqlite3.OperationalError as exc:
+                if "duplicate column" not in str(exc).lower():
+                    raise
 
 
 
@@ -200,33 +231,37 @@ def create_workflow(
     usage: dict[str, Any] | None = None,
     created_by: str = "",
     owner_role: str = "",
+    org_id: str = "",
 ) -> str:
     now = _now()
+    org = (org_id or current_org()).strip() or "demo"
     with _connect() as conn:
-        exists = conn.execute("SELECT id FROM workflows WHERE id = ?", (workflow_id,)).fetchone()
+        exists = conn.execute("SELECT id, org_id FROM workflows WHERE id = ?", (workflow_id,)).fetchone()
+        if exists and str(exists["org_id"] or "demo") != org:
+            raise ValueError("workflow id belongs to another organization")
         if exists:
             conn.execute(
                 """UPDATE workflows SET type=?, status=?, current_step=?, title=?, sku=?, channel=?,
                    product_id=?, context_json=COALESCE(?, context_json), result_json=COALESCE(?, result_json),
                    usage_json=COALESCE(?, usage_json), created_by=CASE WHEN ?='' THEN created_by ELSE ? END,
-                   owner_role=CASE WHEN ?='' THEN owner_role ELSE ? END, updated_at=? WHERE id=?""",
+                   owner_role=CASE WHEN ?='' THEN owner_role ELSE ? END, org_id=?, updated_at=? WHERE id=?""",
                 (
                     workflow_type, status, current_step, title, sku, channel, product_id,
                     _json(context) if context is not None else None,
                     _json(result) if result is not None else None,
                     _json(usage) if usage is not None else None,
-                    created_by, created_by, owner_role, owner_role,
+                    created_by, created_by, owner_role, owner_role, org,
                     now, workflow_id,
                 ),
             )
         else:
             conn.execute(
                 """INSERT INTO workflows
-                   (id,type,status,current_step,title,product_id,sku,channel,created_at,updated_at,context_json,result_json,usage_json,created_by,owner_role)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                   (id,type,status,current_step,title,product_id,sku,channel,created_at,updated_at,context_json,result_json,usage_json,created_by,owner_role,org_id)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (
                     workflow_id, workflow_type, status, current_step, title, product_id, sku, channel, now, now,
-                    _json(context), _json(result), _json(usage), created_by, owner_role,
+                    _json(context), _json(result), _json(usage), created_by, owner_role, org,
                 ),
             )
     return workflow_id
@@ -372,9 +407,12 @@ def list_approvals(status: str | None = None) -> list[dict[str, Any]]:
                       w.owner_role, w.created_by, w.context_json
                FROM approvals a JOIN workflows w ON w.id = a.workflow_id"""
     params: list[Any] = []
+    clauses: list[str] = ["w.org_id = ?"]
+    params.append(current_org())
     if status:
-        query += " WHERE a.status = ?"
+        clauses.append("a.status = ?")
         params.append(status)
+    query += " WHERE " + " AND ".join(clauses)
     query += " ORDER BY a.created_at DESC"
     with _connect() as conn:
         rows = conn.execute(query, params).fetchall()
@@ -396,6 +434,9 @@ def decide_approval(approval_id: str, decision: str, decided_by: str = "human", 
     with _connect() as conn:
         row = conn.execute("SELECT * FROM approvals WHERE id=?", (approval_id,)).fetchone()
         if not row:
+            raise KeyError(approval_id)
+        approval_workflow = conn.execute("SELECT org_id FROM workflows WHERE id=?", (row["workflow_id"],)).fetchone()
+        if not approval_workflow or str(approval_workflow["org_id"] or "demo") != current_org():
             raise KeyError(approval_id)
         if decision == "approved" and not settings.auth_disabled:
             workflow = conn.execute("SELECT type, context_json FROM workflows WHERE id=?", (row["workflow_id"],)).fetchone()
@@ -431,7 +472,7 @@ def _recompute_workflow_status(conn: sqlite3.Connection, workflow_id: str) -> No
 
 def get_workflow(workflow_id: str) -> dict[str, Any] | None:
     with _connect() as conn:
-        workflow = conn.execute("SELECT * FROM workflows WHERE id=?", (workflow_id,)).fetchone()
+        workflow = conn.execute("SELECT * FROM workflows WHERE id=? AND org_id=?", (workflow_id, current_org())).fetchone()
         if not workflow:
             return None
         steps = conn.execute(
@@ -499,6 +540,8 @@ def list_workflows(workflow_type: str | None = None, limit: int = 30, created_by
     if owner_role:
         clauses.append("owner_role = ?")
         params.append(owner_role)
+    clauses.append("org_id = ?")
+    params.append(current_org())
     if clauses:
         query += " WHERE " + " AND ".join(clauses)
     query += " ORDER BY created_at DESC LIMIT ?"
@@ -534,14 +577,25 @@ def create_reminder(
     level: str = "info",
     created_by: str = "manager",
     due_at: str = "",
+    source: str = "",
+    dedupe_key: str = "",
+    org_id: str = "",
 ) -> dict[str, Any]:
     reminder_id = f"rem_{uuid4().hex[:12]}"
+    org = (org_id or current_org()).strip() or "demo"
     with _connect() as conn:
+        if dedupe_key:
+            existing = conn.execute(
+                "SELECT * FROM reminders WHERE dedupe_key=? ORDER BY created_at DESC LIMIT 1",
+                (dedupe_key,),
+            ).fetchone()
+            if existing:
+                return dict(existing)
         conn.execute(
             """INSERT INTO reminders
-               (id,workflow_id,target_role,target_user,level,message,status,created_by,created_at,due_at)
-               VALUES (?,?,?,?,?,?,?,?,?,?)""",
-            (reminder_id, workflow_id, target_role, target_user, level, message, "open", created_by, _now(), due_at),
+               (id,workflow_id,target_role,target_user,level,message,status,created_by,created_at,due_at,source,dedupe_key,org_id)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (reminder_id, workflow_id, target_role, target_user, level, message, "open", created_by, _now(), due_at, source, dedupe_key, org),
         )
         if workflow_id:
             seq = conn.execute(
@@ -559,7 +613,7 @@ def create_reminder(
     return dict(row)
 
 
-def list_reminders(status: str | None = None, target_role: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
+def list_reminders(status: str | None = None, target_role: str | None = None, limit: int = 100, target_user: str | None = None, include_unassigned: bool = False) -> list[dict[str, Any]]:
     query = "SELECT * FROM reminders"
     clauses: list[str] = []
     params: list[Any] = []
@@ -569,6 +623,15 @@ def list_reminders(status: str | None = None, target_role: str | None = None, li
     if target_role:
         clauses.append("target_role = ?")
         params.append(target_role)
+    if target_user:
+        if include_unassigned:
+            clauses.append("(target_user = ? OR target_user = '')")
+            params.append(target_user)
+        else:
+            clauses.append("target_user = ?")
+            params.append(target_user)
+    clauses.append("org_id = ?")
+    params.append(current_org())
     if clauses:
         query += " WHERE " + " AND ".join(clauses)
     query += " ORDER BY created_at DESC LIMIT ?"
@@ -665,6 +728,8 @@ def list_handoffs(status: str | None = None, to_role: str | None = None, limit: 
     if selection_created_by:
         clauses.append("w.created_by = ?")
         params.append(selection_created_by)
+    clauses.append("w.org_id = ?")
+    params.append(current_org())
     if assignee:
         if include_unassigned:
             clauses.append("(h.assignee = ? OR h.assignee = '')")
@@ -763,6 +828,12 @@ def complete_handoff(handoff_id: str, listing_workflow_id: str) -> dict[str, Any
         )
         updated = conn.execute("SELECT * FROM handoffs WHERE id=?", (handoff_id,)).fetchone()
     return _handoff_row(updated)
+
+
+def list_organizations() -> list[str]:
+    """后台巡检需要跨组织遍历；普通请求仍只读写当前组织。"""
+    with _connect() as conn:
+        return [row["org_id"] for row in conn.execute("SELECT DISTINCT org_id FROM workflows ORDER BY org_id").fetchall() if row["org_id"]]
 
 
 def previous_listing_result(sku: str, channel: str, exclude_workflow_id: str) -> dict[str, Any] | None:

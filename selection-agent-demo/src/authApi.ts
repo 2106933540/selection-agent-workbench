@@ -8,6 +8,14 @@ export type AuthUser = {
   scope: Record<string, unknown>
 }
 
+export type AuthConfig = {
+  mode: 'local' | 'proxy'
+  environment: string
+  demo_enabled: boolean
+  login_url: string
+  logout_url: string
+}
+
 export type DemoAccount = {
   username: string
   password: string
@@ -41,8 +49,24 @@ export async function login(username: string, password: string): Promise<AuthUse
   return payload.user as AuthUser
 }
 
-export async function logout(): Promise<void> {
-  await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' }).catch(() => undefined)
+export async function logout(): Promise<string | null> {
+  try {
+    const payload = await readJson(await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' }))
+    return typeof payload.logout_url === 'string' ? payload.logout_url : null
+  } catch {
+    return null
+  }
+}
+
+export async function fetchAuthConfig(): Promise<AuthConfig | null> {
+  try {
+    const response = await fetch('/api/auth/config', { credentials: 'include' })
+    const payload = await readJson(response)
+    if (!response.ok) return null
+    return payload as AuthConfig
+  } catch {
+    return null
+  }
 }
 
 export async function fetchDemoAccounts(): Promise<DemoAccount[]> {

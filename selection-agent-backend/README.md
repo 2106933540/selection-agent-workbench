@@ -37,7 +37,7 @@
 | 角色登录与权限 | 同一后端、HttpOnly Cookie 会话、角色/动作权限；运营/上新/主决策/管理员四类工作台；默认演示账号仅用于本地 |
 | 选品到上新交接 | 主决策审批选品后自动生成 handoff 任务；上新岗接手并生成上新工作流；运营不执行上架 |
 | 主决策管理 | 全局工作流/报告/审批查看、催办提醒、任务优先级、只读管理 Agent 对话 |
-| 测试与评测 | 153 个 pytest（含角色登录、权限、交接、催办、审批、市场、用量等）+ 18 条评测集 |
+| 测试与评测 | 161 个 pytest（含角色登录、权限、交接、催办、审批、市场、用量等）+ 18 条评测集 |
 
 ---
 
@@ -122,7 +122,7 @@ DB_ROW_LIMIT=5000
 
 ```bash
 cd backend
-python -m pytest tests -q          # 153 个单元/集成测试（固定 mock 模式，不调真实 API）
+python -m pytest tests -q          # 161 个单元/集成测试（固定 mock 模式，不调真实 API）
 python -m tests.eval.run_eval      # 18 条迷你评测集，输出 runs/eval/eval_report.json
 python -m app.scripts.export_handoff --run-json runs/<session>.json --out runs/handoff
 ```
@@ -342,5 +342,28 @@ demo/
 - `AUTH_DISABLED=1` 仅用于自动化测试；生产环境必须接入 SSO/OIDC 并替换 `AUTH_SECRET`
 - 动作权限在后端校验，前端隐藏入口不是安全边界
 - 选品审批通过后自动生成 `handoffs` 任务；上新岗接手才可进入 Listing 工作流
-- `/api/management/overview`、`/api/management/agent/chat`、`/api/management/reminders`、`/api/management/team`、`/api/management/handoffs/{id}/reassign` 供主决策使用
+- `/api/management/overview`、`/api/management/agent/chat`、`/api/management/reminders`、`/api/management/team`、`/api/management/handoffs/{id}/reassign`、`/api/management/escalate` 供主决策使用
 - 具体产品边界见 [PRODUCT_OUTLINE.md](../docs/PRODUCT_OUTLINE.md)
+
+
+---
+
+## 十四、SLA 自动升级与管理 Agent 动作
+
+- 后台任务按 `ESCALATION_INTERVAL_MINUTES` 巡检每个组织，生成幂等催办；阈值是 `APPROVAL_SLA_HOURS` / `HANDOFF_SLA_HOURS` / `REMINDER_SLA_HOURS`。
+- 自动升级只创建提醒，不自动审批、不自动改派、不自动发布。
+- 管理 Agent 支持明确指令：
+  - `催办待审批` / `催办上新` / `催办 <账号或姓名>`
+  - `改派 <交接ID或SKU> 给 <账号>`
+  - `提升 <交接ID或SKU> 优先级`
+  - `运行升级检查`
+- 指令由后端确定性解析并在权限校验后执行；模型正常对话不直接执行高风险操作。
+
+## 十五、生产 SSO/OIDC 与组织隔离
+
+- `AUTH_MODE=proxy`：由 oauth2-proxy / Keycloak / Azure App Proxy 等 OIDC/SSO 网关注入身份；本地登录和演示账号关闭。
+- `AUTH_PROXY_SECRET` 必须与网关注入的 `X-Ops-Proxy-Secret` 一致，缺失则失败关闭。
+- `X-Auth-Request-User`、`X-Ops-Role`、`X-Ops-Org`、`X-Ops-Team` 由受信任网关注入。
+- `ENVIRONMENT=production` 时 `AUTH_DISABLED=1`、演示账号、缺少代理密钥或默认 `AUTH_SECRET` 会阻止启动。
+- 工作流、审批、交接、催办和报告按当前组织过滤；跨组织直接访问 ID 也会被拒绝。
+- `AUTH_TEAM_JSON` 可提供生产人员目录，用于管理改派。
