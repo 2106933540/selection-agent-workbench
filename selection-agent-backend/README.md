@@ -36,7 +36,7 @@
 | 角色登录与权限 | 同一后端、HttpOnly Cookie 会话、角色/动作权限；运营/上新/主决策/管理员四类工作台；默认演示账号仅用于本地 |
 | 选品到上新交接 | 主决策审批选品后自动生成 handoff 任务；上新岗接手并生成上新工作流；运营不执行上架 |
 | 主决策管理 | 全局工作流/报告/审批查看、催办提醒、任务优先级、只读管理 Agent 对话 |
-| 测试与评测 | 143 个 pytest（含角色登录、权限、交接、催办、审批、市场、用量等）+ 18 条评测集 |
+| 测试与评测 | 146 个 pytest（含角色登录、权限、交接、催办、审批、市场、用量等）+ 18 条评测集 |
 
 ---
 
@@ -121,7 +121,7 @@ DB_ROW_LIMIT=5000
 
 ```bash
 cd backend
-python -m pytest tests -q          # 143 个单元/集成测试（固定 mock 模式，不调真实 API）
+python -m pytest tests -q          # 146 个单元/集成测试（固定 mock 模式，不调真实 API）
 python -m tests.eval.run_eval      # 18 条迷你评测集，输出 runs/eval/eval_report.json
 python -m app.scripts.export_handoff --run-json runs/<session>.json --out runs/handoff
 ```
@@ -364,3 +364,15 @@ demo/
 - `ENVIRONMENT=production` 时 `AUTH_DISABLED=1`、演示账号、缺少代理密钥或默认 `AUTH_SECRET` 会阻止启动。
 - 工作流、审批、交接、催办和报告按当前组织过滤；跨组织直接访问 ID 也会被拒绝。
 - `AUTH_TEAM_JSON` 可提供生产人员目录，用于管理改派。
+
+
+---
+
+## 十六、上下文 Copilot
+
+- `/api/ops/agent/chat` 接收 `history`、`context`（角色、行业包、选品结果、材料、任务、交接、上新摘要）。
+- 当 `context.selection.session_id` 存在时，后端读取该会话的抽取和财务数据，保证追问能引用真实成本/售价/库存。
+- 回答输出 Markdown；前端用本地轻量渲染器展示标题、列表、引用和表格。
+- 只返回动作建议，不直接执行写操作：`run_selection`、`recalc_selection`、`add_selection_todos`、`confirm_selection`、`open_result`、`open_workspace`、`run_listing`。
+- 动作由前端点击（或明确的运行指令自动触发）后复用现有 `/api/run`、工作区任务和选品确认链路；审批、发布仍由人工完成。
+- 相关测试：[test_ops_chat.py](../backend/tests/test_ops_chat.py)。

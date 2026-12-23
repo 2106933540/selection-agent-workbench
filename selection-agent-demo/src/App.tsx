@@ -7,6 +7,7 @@ import { runMarketComparison, type MarketComparisonResult } from './marketApi'
 import { fetchIndustryPacks, type IndustryPack } from './industryApi'
 import type { AuthUser } from './authApi'
 import SelectionCharts from './charts'
+import ChatMarkdown from './ChatMarkdown'
 import ThemeSwatches from './ThemeSwatches'
 import { acceptHandoff, ackReminder, createReminder, fetchHandoffs, fetchManagementOverview, fetchMyReminders, fetchTeam, reassignHandoff, runEscalation, sendManagementChat, setHandoffPriority, type Handoff, type ManagementOverview, type Reminder, type TeamMember } from './managementApi'
 import { confirmSelection, controlWorkflow, decideApproval, decideApprovalBatch, fetchApprovals, fetchWorkflow, fetchWorkflows, importSelectionWorkflow, runPostLaunchReview, type ApprovalItem, type ReviewResult, type WorkflowRecord, type WorkflowSummary } from './workflowApi'
@@ -14,7 +15,8 @@ import { confirmSelection, controlWorkflow, decideApproval, decideApprovalBatch,
 type Domain = 'selection' | 'listing' | 'voice' | 'general'
 type Page = Domain | 'home' | 'management' | 'workspace' | 'market' | 'approvals' | 'review' | 'more'
 type Tab = 'chat' | 'result' | 'evidence' | 'collab' | 'run'
-type OpsMessage = { role: 'user' | 'agent'; text: string }
+type OpsAction = { type: string; label: string; description?: string; auto?: boolean; instruction?: string }
+type OpsMessage = { role: 'user' | 'agent'; text: string; actions?: OpsAction[] }
 type OpsThread = { id: string; domain: Domain | null; title: string; messages: OpsMessage[]; updatedAt: number }
 type Task = { id: string; title: string; source: string; sku: string; product_id?: string; source_ids?: string[]; status: '待处理' | '已完成' }
 type MaterialItem = { id?: string; product_id?: string; name: string; source: string; state: '已识别' | '待确认' | '缺失'; detail: string }
@@ -296,6 +298,7 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
   const [voiceResult, setVoiceResult] = useState<{ sample_count: number; themes: { name: string; count: number; evidence: Feedback[] }[] } | null>(null)
   const [opsQuestion, setOpsQuestion] = useState('')
   const [opsChat, setOpsChat] = useState<OpsMessage[]>([])
+  const [opsActionBusy, setOpsActionBusy] = useState('')
   const [renameTarget, setRenameTarget] = useState<OpsThread | null>(null)
   const [renameValue, setRenameValue] = useState('')
   const [listingContext, setListingContext] = useState(() => readJson(LISTING_CONTEXT_KEY, ''))
@@ -679,12 +682,57 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
   }
   const visibleFeedback = useMemo(() => feedbackFilter === '全部' ? feedbackItems : feedbackItems.filter(item => item.kind === feedbackFilter), [feedbackItems, feedbackFilter])
 
+  const buildOpsContext = (currentDomain: Domain) => {
+    const report = selectionResult?.report ?? {}
+    const selection = selectionResult ? {
+      session_id: selectionResult.sessionId,
+      status: selectionResult.status,
+      pack_id: selectionResult.packId || packId,
+      input_label: selectionResult.inputLabel,
+      metrics: report.metrics ?? {},
+      conclusions: Array.isArray(report.conclusions) ? report.conclusions.slice(0, 10) : [],
+      findings: Array.isArray(report.findings) ? report.findings.slice(0, 15) : [],
+      data_gaps: Array.isArray(report.data_gaps) ? report.data_gaps.slice(0, 15) : [],
+      todos: Array.isArray(report.todos) ? report.todos.slice(0, 15) : [],
+      final_answer: String(selectionResult.finalAnswer || '').slice(0, 3000),
+      confirmed: selectionConfirmed,
+    } : null
+    const listing = listingResult ? {
+      workflow_id: listingResult.workflow_id,
+      sku: listingResult.sku,
+      product_name: listingResult.product_name,
+      channel: listingResult.channel,
+      status: listingResult.status,
+      approval_status: listingResult.approval_status,
+      plan_readiness: listingResult.plan?.readiness_score,
+      compliance_status: listingResult.compliance?.status,
+      plan_summary: listingResult.plan?.summary,
+      content_title: listingResult.content?.title,
+    } : null
+    return {
+      role: user.role,
+      role_label: user.role_label,
+      pack_id: packId,
+      pack_name: activePack?.name,
+      page: currentDomain,
+      selection,
+      selection_confirmed: selectionConfirmed,
+      listing,
+      materials: materials.slice(0, 30).map(item => ({ name: item.name, source: item.source, state: item.state, detail: item.detail })),
+      tasks: tasks.slice(0, 30).map(item => ({ title: item.title, sku: item.sku, status: item.status, source: item.source })),
+      handoffs: handoffs.slice(0, 10).map(item => ({ id: item.id, status: item.status, sku: item.selection?.sku, assignee: item.assignee, priority: item.priority })),
+      feedback_count: feedbackItems.length,
+    }
+  }
+
   const askOpsAgent = async (question = opsQuestion) => {
     if (!isDomainPage(page)) return
     const currentDomain = page
     const prompt = question.trim()
     if (!prompt) return
     setOpsQuestion('')
+    const history = opsChat.slice(-10).map(item => ({ role: item.role, text: item.text }))
+    const opsContext = buildOpsContext(currentDomain)
     const userMessage: OpsMessage = { role: 'user', text: prompt }
     setOpsChat(current => [...current, userMessage])
     const currentThread = threads.find(thread => thread.id === activeThreadId)
@@ -705,15 +753,18 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
       })
     }
     try {
-      const response = await fetch('/api/ops/agent/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ domain, message: prompt, raw_text: rawText }) })
+      const response = await fetch('/api/ops/agent/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ domain, message: prompt, raw_text: rawText, history, context: opsContext }) })
       const responseText = await response.text()
-      let data: { answer?: string; detail?: string }
+      let data: { answer?: string; detail?: string; actions?: OpsAction[] }
       try { data = responseText ? JSON.parse(responseText) : {} } catch { throw new Error(`服务返回了无法解析的内容（HTTP ${response.status}）`) }
       if (!response.ok) throw new Error(data.detail || '真实模型请求失败')
       if (!data.answer?.trim()) throw new Error('模型服务返回空内容，请检查后端模型配置和日志后重试')
-      const reply: OpsMessage = { role: 'agent', text: data.answer }
+      const actions = Array.isArray(data.actions) ? data.actions : []
+      const reply: OpsMessage = { role: 'agent', text: data.answer, actions }
       setOpsChat(current => [...current, reply])
       appendReply(reply)
+      const autoAction = actions.find(action => action.auto)
+      if (autoAction) void handleOpsAction(autoAction)
       if (currentDomain === 'selection') void recordRun('选品分析', '模型已基于当前选品问题完成回答')
       else if (currentDomain === 'listing') void recordRun('商品上新', '模型已基于当前资料完成回答')
       else if (currentDomain === 'voice') void recordRun('客服问题归因', `模型已基于 ${feedbackItems.length} 条用户记录完成回答`)
@@ -724,17 +775,21 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
     }
   }
 
-  const runSelectionPipeline = async () => {
+  const runSelectionPipeline = async (options?: { sessionId?: string; message?: string }) => {
     if (selectionLoading) return
     if (!backendReady) { message.warning('本机服务未连接，无法运行选品 Agent'); return }
     setSelectionLoading(true)
     setSelectionError(null)
     setSelectionProgress('')
+    const recalcSession = options?.sessionId || ''
+    const rawText = recalcSession ? '' : listingContext.trim()
     let fileNames: string[] = []
-    let inputLabel = '当前上传资料'
+    let inputLabel = recalcSession ? '按新参数重算' : '当前上传资料'
+    let requestMessage = options?.message?.trim() || ''
     try {
-      const rawText = listingContext.trim()
-      if (!rawText) {
+      if (recalcSession) {
+        requestMessage = requestMessage || '请按新参数重算选品结论'
+      } else if (!rawText) {
         inputLabel = '内置合成样例'
         const samplesResp = await fetch(`/api/samples?pack_id=${encodeURIComponent(packId)}`)
         if (!samplesResp.ok) throw new Error(`样本列表加载失败（HTTP ${samplesResp.status}）`)
@@ -747,12 +802,14 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
           : samples.filter(sample => !sample.is_dirty_sample && sample.material_type !== 'unsupported').map(sample => String(sample.file_name))
         if (!fileNames.length) throw new Error('没有可用于选品分析的内置样例')
       }
+      if (!recalcSession) requestMessage = rawText ? '请分析当前上传的资料，输出选品结论、风险、数据缺口与待办。' : '请分析这批内置样例资料，输出选品结论、风险、数据缺口与待办。'
       const result = await runSelectionAnalysis({
         pack_id: packId,
-        message: rawText ? '请分析当前上传的资料，输出选品结论、风险、数据缺口与待办。' : '请分析这批内置样例资料，输出选品结论、风险、数据缺口与待办。',
+        message: requestMessage,
         raw_text: rawText || undefined,
         file_names: fileNames,
         data_source: 'file',
+        session_id: recalcSession || undefined,
       }, event => {
         if (event.tool_name) setSelectionProgress(event.tool_name)
         else if (event.type) setSelectionProgress(event.type)
@@ -782,7 +839,7 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
         domain: 'selection',
         title: `选品分析 · ${String(firstSku ?? `${metrics.sku_count ?? 0} SKU`)}`,
         messages: [
-          { role: 'user', text: rawText ? '请分析当前上传的资料' : '请分析内置合成样例资料' },
+          { role: 'user', text: options?.message?.trim() || (rawText ? '请分析当前上传的资料' : '请分析内置合成样例资料') },
           { role: 'agent', text: finalAnswer },
         ],
         updatedAt: Date.now(),
@@ -893,6 +950,34 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
       setListingProgress('')
       setListingWorkflowId(null)
       setListingPaused(false)
+    }
+  }
+
+  const handleOpsAction = async (action: OpsAction) => {
+    if (opsActionBusy) return
+    setOpsActionBusy(action.type)
+    try {
+      if (action.type === 'run_selection') {
+        await runSelectionPipeline()
+      } else if (action.type === 'recalc_selection') {
+        if (!selectionResult) { message.warning('当前没有可重算的选品结果'); return }
+        await runSelectionPipeline({ sessionId: selectionResult.sessionId, message: action.instruction || '请按新参数重算' })
+      } else if (action.type === 'add_selection_todos') {
+        addSelectionTodos()
+      } else if (action.type === 'confirm_selection') {
+        await confirmCurrentSelection()
+      } else if (action.type === 'run_listing') {
+        await runListingPipeline()
+      } else if (action.type === 'open_result') {
+        if (page === 'listing') setTab('result')
+        else { setPage('selection'); setTab('result') }
+      } else if (action.type === 'open_workspace') {
+        openPage('workspace')
+      }
+    } catch (error) {
+      message.error((error as Error).message)
+    } finally {
+      setOpsActionBusy('')
     }
   }
 
@@ -1235,7 +1320,7 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
     ? listingSku
     : String((selectionConclusions.find(row => row.verdict === 'recommend') ?? selectionConclusions[0])?.sku ?? '')
   const agentTitle = page === 'selection' ? '选品分析 Agent' : page === 'listing' ? '商品上新 Agent' : page === 'voice' ? '客服问题归因 Agent' : '通用运营 Agent'
-  const contextTag = page === 'listing' ? `${channel} · 上新准备` : page === 'voice' ? '评价 / 退货 / 咨询' : page === 'selection' ? '资料 / 财务 / 风险' : '运营通用问题'
+  const contextTag = page === 'listing' ? (listingResult ? '上新方案已接入' : `${channel} · 上新准备`) : page === 'voice' ? (feedbackItems.length ? '客服样本已接入' : '评价 / 退货 / 咨询') : page === 'selection' ? (selectionResult ? '选品结果已接入' : '资料 / 财务 / 风险') : '运营通用问题'
   const placeholder = page === 'listing' ? '例如：上架淘宝还缺哪些资料？' : page === 'voice' ? '例如：这些评价和退货记录反映了什么问题？' : page === 'selection' ? '例如：帮我分析这批商品的经营空间和风险' : '问一个电商运营问题，或粘贴数据让我分析…'
   const emptyHint = page === 'selection'
     ? '上传资料后，可以问我商品的经营空间、风险或待确认项；也可以直接描述商品和价格。'
@@ -1345,9 +1430,9 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
 
   const renderConversation = () => (
     <section className="ops-ask-panel ops-domain-chat wb-chat">
-      <div className="ops-ask-head"><div><b>{agentTitle}</b><span>回答基于你提供的问题和资料；缺少数据时 Agent 会先追问。</span></div><div className="wb-chat-head-actions"><Tag>{contextTag}</Tag>{page === 'selection' && <Button size="small" loading={selectionLoading} onClick={() => void runSelectionPipeline()}>{selectionResult ? '重新运行选品分析' : '运行选品分析'}</Button>}{page === 'listing' && <Button size="small" loading={listingLoading} onClick={() => void runListingPipeline()}>{listingResult ? '重新生成上新方案' : '生成上新方案'}</Button>}{page === 'listing' && listingLoading && <Tag>{listingProgress || '编排中'}</Tag>}{page === 'listing' && listingLoading && listingWorkflowId && <><Button size="small" loading={workflowControlBusy} onClick={() => void handleListingControl(listingPaused ? 'resume' : 'pause')}>{listingPaused ? '恢复' : '暂停'}</Button><Button size="small" danger onClick={() => void handleListingControl('takeover')}>人工接管</Button></>}</div></div>
+      <div className="ops-ask-head"><div><b>{agentTitle}</b><span>{page === 'selection' && selectionResult ? '已接入当前选品结果、材料和任务；回答会引用指标、风险和证据。' : page === 'listing' && listingResult ? '已接入当前上新方案和选品结论；可以继续追问缺口或下一步。' : '回答基于你提供的问题和资料；缺少数据时 Agent 会先追问。'}</span></div><div className="wb-chat-head-actions"><Tag>{contextTag}</Tag>{page === 'selection' && <Button size="small" loading={selectionLoading} onClick={() => void runSelectionPipeline()}>{selectionResult ? '重新运行选品分析' : '运行选品分析'}</Button>}{page === 'listing' && <Button size="small" loading={listingLoading} onClick={() => void runListingPipeline()}>{listingResult ? '重新生成上新方案' : '生成上新方案'}</Button>}{page === 'listing' && listingLoading && <Tag>{listingProgress || '编排中'}</Tag>}{page === 'listing' && listingLoading && listingWorkflowId && <><Button size="small" loading={workflowControlBusy} onClick={() => void handleListingControl(listingPaused ? 'resume' : 'pause')}>{listingPaused ? '恢复' : '暂停'}</Button><Button size="small" danger onClick={() => void handleListingControl('takeover')}>人工接管</Button></>}</div></div>
       {opsChat.length ? (
-        <div className="ops-chat-history">{opsChat.map((item, index) => <div key={index} className={`ops-chat-message ${item.role}`}>{item.role === 'agent' && <b>{agentTitle}</b>}<p>{item.text}</p></div>)}</div>
+        <div className="ops-chat-history">{opsChat.map((item, index) => <div key={index} className={`ops-chat-message ${item.role}`}>{item.role === 'agent' && <b>{agentTitle}</b>}{item.role === 'agent' ? <ChatMarkdown text={item.text} /> : <p>{item.text}</p>}{item.role === 'agent' && item.actions?.length ? <div className="ops-chat-actions">{item.actions.map(action => <Button key={action.type} size="small" title={action.description} loading={opsActionBusy === action.type} disabled={Boolean(opsActionBusy) && opsActionBusy !== action.type} onClick={() => void handleOpsAction(action)}>{action.label}</Button>)}</div> : null}</div>)}</div>
       ) : (page === 'selection' || page === 'listing') ? (
         <div className="wb-chat-empty">
           <div className="wb-hero">
