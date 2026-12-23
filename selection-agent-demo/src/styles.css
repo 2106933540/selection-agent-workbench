@@ -1641,3 +1641,10 @@ html[data-theme="blue"] .ant-segmented-item-selected {
 }
 
 .wb-chat-markdown-fallback { margin: 0; white-space: pre-wrap; line-height: 1.7; }
+
+/* Approval selection and safe batch actions. */
+.wb-batch-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 12px; padding: 8px 10px; border: 1px solid var(--border-subtle); border-radius: 11px; background: rgba(91, 140, 255, 0.045); }
+.wb-batch-toolbar .wb-note { margin-right: auto; }
+.wb-approval-select { margin-top: 2px; flex: none; }
+.wb-approval-head { align-items: flex-start; }
+.wb-approval-head > div:nth-child(2) { min-width: 0; }
