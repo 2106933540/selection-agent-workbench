@@ -1,0 +1,200 @@
+{
+  "version": "2026-12-23-demo",
+  "disclaimer": "美妆个护演示规则，不是平台官方发布规范；需按实际类目与平台规则人工复核。",
+  "source": {
+    "type": "demo",
+    "name": "美妆个护合成规则包",
+    "official": false,
+    "verified_at": "",
+    "urls": [],
+    "note": "可用 LISTING_RULES_PATH 或行业包覆盖为经人工核验的规则包。"
+  },
+  "channels": {
+    "taobao": {
+      "label": "淘宝",
+      "material_checks": [
+        {
+          "key": "basic_info",
+          "label": "商品基础信息",
+          "match_names": [
+            "商品基础信息"
+          ],
+          "owner": "商品运营",
+          "priority": "P0",
+          "due_days": 2,
+          "mode": "assist",
+          "detail": "商品名称、类目、价格与目标人群"
+        },
+        {
+          "key": "compliance",
+          "label": "备案与资质资料",
+          "match_names": [
+            "备案与资质资料",
+            "备案",
+            "资质"
+          ],
+          "owner": "合规",
+          "priority": "P0",
+          "due_days": 3,
+          "mode": "review",
+          "detail": "备案/注册信息、检测报告与功效依据"
+        },
+        {
+          "key": "ingredient",
+          "label": "成分与适用人群",
+          "match_names": [
+            "成分与适用人群",
+            "成分",
+            "适用肤质"
+          ],
+          "owner": "商品运营",
+          "priority": "P0",
+          "due_days": 2,
+          "mode": "assist",
+          "detail": "成分表、适用肤质与禁忌"
+        }
+      ],
+      "price_check": {
+        "key": "price",
+        "label": "成本与定价确认",
+        "owner": "采购",
+        "priority": "P0",
+        "due_days": 2,
+        "mode": "assist",
+        "detail": "核对成本、售价与毛利率"
+      },
+      "content": {
+        "title_max_chars": 30,
+        "selling_points_min": 3,
+        "minimum_images": 5,
+        "image_requirements": "主图 5 张：产品正面、质地/包装、成分卖点、使用场景、规格说明；备案信息放详情页",
+        "detail_outline": [
+          "商品基础信息",
+          "成分与功效",
+          "适用肤质与禁忌",
+          "使用方法",
+          "备案与检测信息",
+          "售后说明"
+        ],
+        "required_fields": [
+          "title",
+          "selling_points",
+          "image_brief",
+          "detail_outline"
+        ]
+      },
+      "banned_terms": [
+        "国家级",
+        "最顶级",
+        "全网最低",
+        "最佳",
+        "最好",
+        "100%",
+        "绝对",
+        "根治",
+        "药到病除",
+        "无副作用",
+        "抗癌",
+        "医用",
+        "零风险",
+        "永不",
+        "顶级",
+        "第一"
+      ],
+      "guidance": "不得使用无法举证的绝对化或超出商品事实的表述。"
+    },
+    "jd": {
+      "label": "京东",
+      "material_checks": [
+        {
+          "key": "basic_info",
+          "label": "商品基础信息",
+          "match_names": [
+            "商品基础信息"
+          ],
+          "owner": "商品运营",
+          "priority": "P0",
+          "due_days": 2,
+          "mode": "assist",
+          "detail": "商品名称、类目、价格与目标人群"
+        },
+        {
+          "key": "compliance",
+          "label": "备案与资质资料",
+          "match_names": [
+            "备案与资质资料",
+            "备案",
+            "资质"
+          ],
+          "owner": "合规",
+          "priority": "P0",
+          "due_days": 3,
+          "mode": "review",
+          "detail": "备案/注册信息、检测报告与功效依据"
+        },
+        {
+          "key": "ingredient",
+          "label": "成分与适用人群",
+          "match_names": [
+            "成分与适用人群",
+            "成分",
+            "适用肤质"
+          ],
+          "owner": "商品运营",
+          "priority": "P0",
+          "due_days": 2,
+          "mode": "assist",
+          "detail": "成分表、适用肤质与禁忌"
+        }
+      ],
+      "price_check": {
+        "key": "price",
+        "label": "成本与定价确认",
+        "owner": "采购",
+        "priority": "P0",
+        "due_days": 2,
+        "mode": "assist",
+        "detail": "核对成本、售价与毛利率"
+      },
+      "content": {
+        "title_max_chars": 30,
+        "selling_points_min": 3,
+        "minimum_images": 6,
+        "image_requirements": "主图 6 张：白底、产品质地、包装、成分卖点、使用场景、规格说明；备案信息放详情页",
+        "detail_outline": [
+          "商品基础信息",
+          "成分与功效",
+          "适用肤质与禁忌",
+          "使用方法",
+          "备案与检测信息",
+          "售后说明"
+        ],
+        "required_fields": [
+          "title",
+          "selling_points",
+          "image_brief",
+          "detail_outline"
+        ]
+      },
+      "banned_terms": [
+        "国家级",
+        "最顶级",
+        "全网最低",
+        "最佳",
+        "最好",
+        "100%",
+        "绝对",
+        "根治",
+        "药到病除",
+        "无副作用",
+        "抗癌",
+        "医用",
+        "零风险",
+        "永不",
+        "顶级",
+        "第一"
+      ],
+      "guidance": "不得使用无法举证的绝对化或超出商品事实的表述。"
+    }
+  }
+}

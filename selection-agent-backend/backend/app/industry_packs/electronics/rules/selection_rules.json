@@ -1,0 +1,91 @@
+{
+  "version": "2026-12-23",
+  "description": "3C数码选品风险规则：阈值、责任人、待办模板由行业包配置。",
+  "rules": [
+    {
+      "rule_id": "S001",
+      "rule_name": "毛利空间不足",
+      "enabled": true,
+      "level": "high",
+      "mode": "assist",
+      "owner": "采购",
+      "priority": "P0",
+      "due_days": 2,
+      "threshold": {
+        "min_gross_margin": 0.3,
+        "target_gross_margin": 0.45
+      },
+      "suggestion": "与供应商重新核价或调整定价，目标毛利率不低于 45%；低于 30% 直接暂缓",
+      "todo_template": "联系供应商核价：{sku} 目标成本 ≤ {target_cost} 元"
+    },
+    {
+      "rule_id": "S002",
+      "rule_name": "库存滞销风险",
+      "enabled": true,
+      "level": "high",
+      "mode": "assist",
+      "owner": "商品运营",
+      "priority": "P1",
+      "due_days": 3,
+      "threshold": {
+        "max_inventory_days": 90,
+        "medium_inventory_days": 60
+      },
+      "suggestion": "压降首单量或改为小单快返，把库存周转控制在 90 天以内",
+      "todo_template": "调整 {sku} 首单量至 {suggest_units} 件并做小单试销"
+    },
+    {
+      "rule_id": "S003",
+      "rule_name": "高退货率风险",
+      "enabled": true,
+      "level": "high",
+      "mode": "assist",
+      "owner": "商品运营",
+      "priority": "P1",
+      "due_days": 2,
+      "threshold": {
+        "high_return_rate": 0.12,
+        "medium_return_rate": 0.07,
+        "negative_keyword_min": 2
+      },
+      "suggestion": "复核连接、续航、延迟和兼容类差评，完善参数、兼容列表与售后说明",
+      "todo_template": "复核 {sku} 连接/续航/兼容差评，完善参数和兼容说明"
+    },
+    {
+      "rule_id": "S004",
+      "rule_name": "价格战风险",
+      "enabled": true,
+      "level": "high",
+      "mode": "review",
+      "owner": "商品运营",
+      "priority": "P1",
+      "due_days": 7,
+      "threshold": {
+        "competitor_undercut_cost_ratio": 1.15,
+        "price_over_median_ratio": 1.35
+      },
+      "suggestion": "避免正面比价，改走差异化卖点或组合装；定价调整必须人工复核",
+      "todo_template": "跟踪 {category} 竞品价格带并制定 {sku} 差异化定价方案"
+    },
+    {
+      "rule_id": "S005",
+      "rule_name": "供应商交期/合规风险",
+      "enabled": true,
+      "level": "high",
+      "mode": "review",
+      "owner": "采购/质检",
+      "priority": "P0",
+      "due_days": 3,
+      "threshold": {
+        "max_lead_days": 30,
+        "medium_lead_days": 18,
+        "require_size_chart": false,
+        "require_compliance": true,
+        "compliance_label": "3C认证/检测报告",
+        "size_spec_label": "参数表"
+      },
+      "suggestion": "锁定交期并写入合同，补齐3C认证/检测报告后再下单",
+      "todo_template": "向供应商确认 {sku} 交期，并补齐3C认证/检测报告"
+    }
+  ]
+}

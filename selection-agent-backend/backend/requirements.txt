@@ -1,0 +1,27 @@
+# ===== Web 框架（Day 2）=====
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+python-multipart==0.0.20
+sse-starlette==2.2.1
+
+# ===== 数据校验与配置 =====
+pydantic==2.10.4
+pydantic-settings==2.7.1
+
+# ===== 模型调用 =====
+httpx==0.28.1
+
+# ===== RAG：纯 Python 离线检索（NAS/内网可跑，无模型下载）=====
+jieba==0.42.1
+rank-bm25==0.2.2
+
+# ===== 资料解析（按需导入，缺失时 Skill 返回结构化错误而非崩溃）=====
+openpyxl==3.1.5
+pdfplumber==0.11.4
+python-docx==1.1.2
+
+# 报告导出（中文 CID 字体，无需额外字体文件）
+reportlab==4.2.5
+
+# ===== 测试与评测 =====
+pytest==8.3.4

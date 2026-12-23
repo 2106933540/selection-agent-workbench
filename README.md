@@ -1,0 +1,225 @@
+# 商品运营 Agent 工作台
+
+一个面向电商商品运营的多行业本机优先 Agent 作品集项目，内置服装、美妆个护、3C 数码和通用四个行业包。前端以同一个后端、按岗位区分的工作台组织运营、上新、主决策和管理员工作；后端提供选品 Agent 流水线、Listing Planner / Content Creator / Compliance Reviewer 上新工作流、统一工作流/审批/证据存储、本机运营工作区 API 与只读数据源。
+
+> 当前是作品集 MVP：领域对话需要真实模型配置；材料、任务、AgentRun、客服样本、工作流、审批和证据使用本机 SQLite，旧的 `ops_workspace.json` 会自动迁移。外部发布/客服/竞品连接器默认关闭，规则包默认标记为未官方校验；演示页面、合成样例和规则示例不代表淘宝/京东当前完整平台规范。
+
+## 当前能演示什么
+
+- **角色化多工作台**：同一个后端、同一套工作流和报告数据；运营、上新、主决策、管理员登录后进入不同首页和导航，后端按动作权限校验。
+- **选品到上新交接**：运营确认选品、主决策审批通过后，系统自动生成上新交接任务；上新专员从工作台接手，运营不执行上架。
+- **主决策管理总览**：在授权范围内查看全局进度、待审批、交接任务和报告，可发起催办、提升优先级、把上新任务改派给具体负责人，并通过只读管理 Agent 查询卡点。
+- **结果总结图表**：选品结果包含 SKU 指标、结论/毛利率/风险分布图表、数据表、风险、数据缺口和待办。
+- **多行业包**：服装、美妆个护、3C 数码、通用消费品共用同一套工作流；行业包控制选品场景/风险规则/样例/知识库、上新检查项/内容要求/禁用词、市场评价主题、复盘阈值。切换行业包会清空当前展示结果，历史任务和审批保留。
+- **选品分析领域**：在对话中结合工作区上传/整理的材料提问；也可以点击“运行选品分析”调用 `/api/run`，在“结果 / 证据 / 运行”标签查看结构化 SKU 结论、风险、缺口、待办和 trace。
+- **市场对比（方案 C）**：从生意参谋/京东商智导出两个关键词或款式的商品 CSV，分别上传后一键比较价格、销量/交易指数、评分、评价数、退货率和评价主题；生成结论、数据缺口与审批工作流。不自动抓取平台页面。
+- **商品上新**：在选品结论基础上选择目标 SKU 与淘宝/京东，运行 Listing Planner → Content Creator → Compliance Reviewer 工作流，生成渠道检查清单、缺口、排期、任务草案、标题/卖点/主图 brief 和合规预审；所有任务需人工确认后加入。
+- **客服问题归因**：导入 CSV 并预览表头/样例行，映射文本列和可选 ID 列；空记录和重复 ID+文本会去重，常见敏感信息先在浏览器端脱敏；保存后可调用本机关键词归因查看主题和证据，并把主题加入任务。
+- **人工审批**：选品结论、上新计划、内容和合规预审、上线复盘规则建议进入统一审批队列；支持审批 diff、单条备注、批量通过/拒绝；工作流支持暂停、恢复和人工接管。
+- **上线复盘**：选择已生成的上新方案，输入实际销量、退货率和评分，对比选品基线，输出复盘发现和规则修正建议；建议进入审批队列，不自动改规则。
+- **用量与协作**：选品/上新/聊天/运营对话都记录 token；步骤记录延迟，成本按本机费率估算；上新通过 SSE 实时输出 Agent handoff，工作流步骤/事件/审批/产物可回放。
+- **外部连接器**：发布网关、客服数据 feed、竞品 feed 默认关闭；配置后由本机主动调用。发布必须同时满足全部审批、合规非阻断、规则包已标记官方校验，否则只生成本机发布包或返回门禁原因。
+- **规则来源**：渠道规则带版本、来源、官方校验标记；可通过 `LISTING_RULES_PATH` 替换为经人工核验的规则包。
+- **我的任务**：材料、待办、最近运行和已保存结果集中展示；旧的独立“运行记录”页面已下线。
+- **Agent 运行记录**：选品/上新/客服对话完成或客服主题归因完成后写入本机运行历史，工作区显示最近记录。
+- **共享引用**：材料、任务和运行记录默认关联演示商品/SKU-A；工作区返回统一的材料来源索引。
+- **选品 Agent 流水线**：资料解析、产品信息提取、财务测算、风险识别、知识检索、报告/待办生成和 SSE 会话回放通过 `/api/run` 及 `/api/chat/stream` 提供；当前前端已通过结果/证据/运行标签接入 `/api/run`。
+
+## 架构
+
+```text
+React / TypeScript 统一对话工作台
+  ├─ 首页、领域对话、本地历史会话
+  ├─ 材料清单、共享任务、客服样本、运行记录
+  └─ 浏览器端 CSV 映射与脱敏、localStorage 回退
+          │ /api/ops/*（工作区/对话/上新工作流）+ /api/run（选品流水线）
+          ▼
+FastAPI 本机运营工作区 API
+  ├─ 关系型工作区：Product / Material / Task / AgentRun / Feedback
+  ├─ 统一 Workflow / Step / Event / Artifact / Evidence / Approval（同一 SQLite）
+  ├─ 上新多 Agent 工作流（同步 + SSE handoff + 暂停/接管控制）
+  ├─ 外部连接器：发布网关 / 客服 feed / 竞品 feed（默认关闭）
+  ├─ 选品 Agent 流水线（/api/run、/api/chat/stream）
+  ├─ 资料解析、财务测算、风险规则、报告
+  ├─ SQLite 合成演示库（只读数据源）
+  └─ DeepSeek / Mock 模型配置
+```
+
+当前前端按登录岗位显示不同工作台：运营负责选品与转交，上新负责接手和上新准备，主决策负责审批、全局查看和催办，管理员负责连接器与配置。所有岗位共享同一工作流、报告和审计数据。
+
+## 本机运行
+
+### 角色登录
+
+默认启用本地演示账号；生产环境必须替换为 SSO/OIDC。
+
+| 岗位 | 账号 | 密码 | 工作台 |
+| --- | --- | --- | --- |
+| 运营 | `operator` | `operator123` | 运营工作台 |
+| 运营（第二人） | `operator2` | `operator123` | 运营工作台，用于改派验证 |
+| 上新专员 | `listing` | `listing123` | 上新工作台 |
+| 上新专员（第二人） | `listing2` | `listing123` | 上新工作台，用于改派验证 |
+| 主决策 | `manager` | `manager123` | 管理总览 / 审批 |
+| 管理员 | `admin` | `admin123` | 管理总览 / 连接器 |
+
+登录后前端通过 HttpOnly Cookie 访问同一后端。`AUTH_DISABLED=1` 只用于自动化测试；不要在生产环境开启。部署时务必替换 `AUTH_SECRET`。
+
+### 后端
+
+需要 Python 3.11+。在 PowerShell 运行：
+
+```powershell
+cd E:\demo\selection-agent-backend\backend
+python -m pip install -r requirements.txt
+Copy-Item .env.example .env
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+领域对话接口 `/api/ops/agent/chat` 需要真实模型，请在本机 `.env` 配置：
+
+```dotenv
+LLM_MODE=deepseek
+DEEPSEEK_API_KEY=sk-...
+DEEPSEEK_BASE_URL=https://api.deepseek.com
+MODEL_NAME=deepseek-chat
+```
+
+未配置 `LLM_MODE=deepseek` 时，选品 Agent、上新的 Listing/Compliance 与单元测试可离线运行；Content Creator 会退回规则草案；领域对话会明确返回模型未启用，不会伪装成真实回答。可选配置 `LLM_INPUT_PRICE_PER_MILLION` / `LLM_OUTPUT_PRICE_PER_MILLION` 用于成本估算，未配置时显示“未配置费率”。前端 Vite 将 `/api` 代理到 `127.0.0.1:8000`。
+
+### 前端
+
+需要 Node.js。项目依赖已经安装时，在 PowerShell 运行：
+
+```powershell
+cd E:\demo\selection-agent-demo
+& "C:\Users\37806\.cache\codex-runtimes\codex-primary-runtime\dependencies\node\bin\node.exe" ".\node_modules\vite\bin\vite.js" --host 127.0.0.1
+```
+
+打开 Vite 输出的本地地址（默认 `http://127.0.0.1:5179`）。普通 Node 安装也可以使用 `npm install`、`npm run dev`。
+
+### 构建与测试
+
+```powershell
+cd E:\demo\selection-agent-demo
+& ".\node_modules\.bin\tsc.cmd" -b --force
+& ".\node_modules\.bin\vite.cmd" build
+
+cd E:\demo\selection-agent-backend\backend
+python -m compileall -q app
+python -m pytest -q
+```
+
+后端测试固定使用 Mock 模式；当前共 153 个测试。合成样本在 `selection-agent-backend/backend/app/data/samples`，缺失样本会导致选品流水线测试失败。
+
+## 主要接口
+
+| 接口 | 用途 |
+| --- | --- |
+| `POST /api/auth/login` | 角色账号登录 |
+| `GET /api/auth/me` | 当前登录用户和权限 |
+| `GET /api/management/overview` | 主决策全局总览 |
+| `POST /api/management/agent/chat` | 只读管理 Agent 对话 |
+| `POST /api/management/reminders` | 发起提醒/催办 |
+| `GET /api/management/team` | 按岗位查看可改派负责人 |
+| `POST /api/management/handoffs/{id}/reassign` | 主决策改派交接任务 |
+| `GET /api/workflows/handoffs` | 选品审批后的上新交接任务 |
+| `POST /api/workflows/handoffs/{id}/accept` | 上新岗接手任务 |
+| `GET /api/ops/workspace` | 读取本机材料、任务、客服样本、运行记录和来源索引 |
+| `POST /api/ops/agent/chat` | 领域对话，可带 `raw_text` 与最多 10 个本机样本文件名 |
+| `PUT /api/ops/materials` | 保存材料清单 |
+| `PUT /api/ops/tasks` | 保存共享任务 |
+| `POST /api/ops/runs` | 追加 Agent 运行记录 |
+| `PUT /api/ops/feedback` | 保存客服样本 |
+| `POST /api/ops/voice/analyze` | 按本机关键词规则做客服主题归因 |
+| `POST /api/run` | 选品 Agent 流水线（SSE） |
+| `POST /api/ops/market/compare` | 两组官方导出 CSV 的市场对比 |
+| `GET /api/ops/market/template.csv` | 市场对比 CSV 模板 |
+| `POST /api/ops/listing/workflow` | Listing Planner → Content Creator → Compliance Reviewer 上新工作流 |
+| `POST /api/workflows/listing/run` | 上新工作流 SSE，实时输出 Agent handoff |
+| `GET /api/ops/listing/workflows/{workflow_id}` | 回放已保存的上新工作流 |
+| `GET /api/workflows` | 工作流列表（可按类型过滤） |
+| `GET /api/workflows/{workflow_id}` | 工作流步骤/事件/产物/证据/审批回放 |
+| `GET /api/workflows/approvals` | 审批队列 |
+| `POST /api/workflows/approvals/{approval_id}/decision` | 通过/拒绝审批并更新工作流状态 |
+| `POST /api/workflows/selection/{session_id}/import` | 把选品结果导入统一工作流与审批 |
+| `POST /api/workflows/review` | 上线复盘 Agent |
+| `POST /api/workflows/{workflow_id}/pause` | 暂停工作流 |
+| `POST /api/workflows/{workflow_id}/resume` | 恢复工作流 |
+| `POST /api/workflows/{workflow_id}/takeover` | 人工接管 |
+| `POST /api/workflows/approvals/batch` | 批量通过/拒绝审批 |
+| `GET /api/ops/listing/rules` | 渠道规则来源与校验元数据 |
+| `GET /api/integrations/status` | 外部连接器配置状态 |
+| `POST /api/integrations/publish/{workflow_id}` | 发布包生成/发布网关提交 |
+| `POST /api/integrations/customer/sync` | 同步外部客服数据 feed |
+| `POST /api/integrations/competitor/sync` | 同步外部竞品 feed |
+| `GET /api/integrations/competitor` | 竞品快照 |
+| `POST /api/chat/stream` | 选品聊天编排（SSE） |
+| `GET /api/industry/packs` | 行业包列表 |
+| `GET /api/health` | 健康检查与当前模型/SQLite 状态 |
+
+## 演示顺序
+
+1. 登录 `operator`，进入运营工作台；在左侧选择行业包（服装/美妆/3C/通用）。
+2. 在运营工作台开始选品分析；上传资料或直接用样例，查看结果总结中的结论、图表、数据表、风险和数据缺口。
+3. 运营确认选品结论后退出；登录 `manager`，在管理总览查看全局进度、待审批和报告，审批选品结论。
+4. 主决策审批通过后系统自动生成上新 handoff；登录 `listing`，在上新工作台接手任务并生成上新方案，提交上新审批。
+5. 登录 `manager` 审批上新；管理员可管理连接器和发布，运营可查看进度；运营不执行上架。
+6. 上线后进入上线复盘，选择上新方案并输入实际销量/退货率/评分，查看复盘发现与规则建议。
+7. 在“更多”查看外部连接器与实验能力；发布、客服 feed 和竞品 feed 均需配置环境变量后才会真正外联。
+8. 当前限制：真实平台发布需要官方规则包和平台/网关凭证；客服 feed 默认关闭且只做基础模式脱敏。
+
+总体大纲见 [docs/PRODUCT_OUTLINE.md](docs/PRODUCT_OUTLINE.md)，完整讲解稿见 [docs/PORTFOLIO_DEMO.md](docs/PORTFOLIO_DEMO.md)，视觉系统见 [docs/UI_DESIGN_SYSTEM.md](docs/UI_DESIGN_SYSTEM.md)，行业包开发说明见 [docs/INDUSTRY_PACKS.md](docs/INDUSTRY_PACKS.md)，市场 CSV 导入说明见 [docs/MARKET_CSV_IMPORT.md](docs/MARKET_CSV_IMPORT.md)，外部连接器与规则校验说明见 [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md)，公开展示安全检查见 [docs/LOCAL_SECURITY_REVIEW.md](docs/LOCAL_SECURITY_REVIEW.md)。
+
+## 数据与隐私
+
+- `selection-agent-backend/backend/.env` 只保存在本机；不要提交模型 API Key。
+- 本地数据库、`runs/workflows.sqlite3`、运行记录、上传资料和真实业务数据不应纳入版本控制或公开演示。
+- 当前客服归因页使用合成数据；不要替换成真实评价/咨询文本后用于公开录屏。
+- CSV 脱敏是简单的浏览器端模式匹配，只能识别常见手机号、邮箱、身份证号和带明确标签的订单号；姓名、地址及其他敏感信息需上传前人工移除。当前客服演示样本仅在本机保存。
+- 外部连接器令牌只通过 `INTEGRATION_TOKEN` 传入，不返回给前端、不写入工作流结果。
+- 外部客服 feed 在服务端做邮箱/手机号/证件号/订单号基础模式脱敏，仍不能替代生产级隐私评估。
+
+## 路线
+
+### 当前作品集 MVP
+
+- [x] 统一领域对话与本地历史会话
+- [x] 上新材料清单、确认流程与渠道准备摘要
+- [x] 客服样本导入、脱敏、主题归因与证据
+- [x] 用户确认后本地任务列表
+- [x] 材料/任务/客服样本/运行记录工作区 API
+- [x] 选品 Agent 流水线与 SSE API
+- [x] 将选品 Agent 确定性流水线接入当前前端结果/证据/运行标签
+- [x] Listing Planner → Content Creator → Compliance Reviewer 上新工作流与人工确认入口
+- [x] 统一 Workflow / Artifact / Evidence / Approval SQLite 存储
+- [x] 审批队列与审批 diff
+- [x] 实时 handoff、步骤回放与 token/成本/延迟统计
+- [x] 真实模型 Content Creator 验证
+- [x] 上线复盘 Agent
+- [x] 把共享商品、AgentRun、Task、材料、客服样本迁移到关系型契约
+- [x] 全链路 token 统计、审批备注与批量审批、工作流暂停/恢复/人工接管
+- [x] 规则来源元数据、发布门禁、客服/竞品外部 feed 连接器（默认关闭）
+
+### 后续补充
+
+- [x] 淘宝/京东可配置检查项（当前为演示规则）
+- 按平台最新官方规则核验来源、生效时间和类目差异。
+- 评价、退货原因、咨询记录的本地导入、字段映射、去重和脱敏。
+- Agent 统一输出 schema、来源追踪、失败恢复和审计记录。
+- 固定云模型授权设置和可撤销机制。
+- 本机备份、恢复和删除工具；更多文件格式及批量处理。
+
+## 技术栈
+
+- 前端：React 18、TypeScript、Vite、Ant Design
+- 后端：Python、FastAPI、Pydantic、SQLite、pytest
+- Agent：自定义 Agent loop 与独立 Skill；规则和确定性计算负责业务数字，可选模型用于规划/语言处理
+
+## 目录
+
+```text
+selection-agent-backend/  选品 Agent 后端、运营工作区 API 与测试
+selection-agent-demo/     React 统一对话工作台
+docs/                     演示脚本、安全检查与清理报告
+PROJECT_PLAN.md           分阶段执行计划
+```

@@ -1,0 +1,41 @@
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+
+# Local databases and business data
+*.db
+*.sqlite
+*.sqlite3
+!selection-agent-backend/backend/app/data/selection_demo.db
+**/uploads/
+**/backups/
+**/private-data/
+**/.trash/
+
+# Runtime artifacts and logs
+**/runs/
+**/logs/
+*.log
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# JavaScript build and dependencies
+**/node_modules/
+**/dist/
+**/*.tsbuildinfo
+
+# IDE and OS files
+.workbuddy/
+.idea/
+.vscode/
+Thumbs.db
+Desktop.ini

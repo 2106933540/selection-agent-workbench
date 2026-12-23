@@ -1,0 +1,154 @@
+{
+  "id": "electronics",
+  "name": "3C数码",
+  "short_name": "3C",
+  "description": "型号、参数、兼容性、认证和保修的 3C 数码行业包。",
+  "demo_product": {
+    "sku": "SKU-A",
+    "name": "主动降噪蓝牙耳机"
+  },
+  "paths": {
+    "scenario": "app/industry_packs/electronics/scenario.json",
+    "selection_rules": "app/industry_packs/electronics/rules/selection_rules.json",
+    "listing_rules": "app/industry_packs/electronics/rules/listing_rules.json",
+    "samples": "app/industry_packs/electronics/samples",
+    "knowledge": "app/industry_packs/electronics/knowledge"
+  },
+  "labels": {
+    "audience": "3C 数码商品、运营与售后团队",
+    "size_spec": "参数表",
+    "compliance": "3C认证/检测报告",
+    "compliance_short": "3C认证",
+    "cost_basis": "物料/模组/组装",
+    "sample_task": "拍摄参数、接口与使用场景",
+    "type_spec": "型号",
+    "knowledge_label": "3C 数码选品知识库"
+  },
+  "review_themes": {
+    "音质": [
+      "音质",
+      "音色",
+      "低音",
+      "高音",
+      "杂音"
+    ],
+    "降噪": [
+      "降噪",
+      "噪音",
+      "风噪"
+    ],
+    "续航": [
+      "续航",
+      "电池",
+      "充电",
+      "没电"
+    ],
+    "连接/兼容": [
+      "连接",
+      "蓝牙",
+      "断连",
+      "兼容",
+      "延迟"
+    ],
+    "佩戴/做工": [
+      "佩戴",
+      "舒适",
+      "做工",
+      "质感",
+      "夹耳"
+    ],
+    "品控/售后": [
+      "品控",
+      "质量",
+      "售后",
+      "保修",
+      "包装"
+    ]
+  },
+  "market_template": {
+    "headers": [
+      "商品标题",
+      "价格",
+      "月销量",
+      "评分",
+      "评价数",
+      "评价内容",
+      "店铺",
+      "商品链接",
+      "退货率"
+    ],
+    "rows": [
+      [
+        "示例耳机 A（请替换为平台导出商品）",
+        "399",
+        "1800",
+        "4.6",
+        "920",
+        "降噪不错，续航够用",
+        "示例店铺",
+        "https://example.com/elec-a",
+        "0.05"
+      ],
+      [
+        "示例音箱 B（请替换为平台导出商品）",
+        "299",
+        "1200",
+        "4.5",
+        "430",
+        "音质一般，连接稳定",
+        "示例店铺",
+        "https://example.com/elec-b",
+        "0.07"
+      ]
+    ]
+  },
+  "review": {
+    "rating_floor": 4.3,
+    "return_delta_warning": 0.05,
+    "sales_low": -0.3,
+    "sales_high": 0.2
+  },
+  "review_keywords": {
+    "连接/断连": [
+      "连接",
+      "断连",
+      "蓝牙",
+      "卡顿"
+    ],
+    "延迟": [
+      "延迟",
+      "不同步",
+      "卡"
+    ],
+    "续航": [
+      "续航",
+      "电池",
+      "没电",
+      "耗电"
+    ],
+    "音质": [
+      "音质",
+      "杂音",
+      "底噪",
+      "音色"
+    ],
+    "兼容性": [
+      "兼容",
+      "接口",
+      "不支持",
+      "识别"
+    ],
+    "品控": [
+      "品控",
+      "做工",
+      "质量",
+      "坏",
+      "松动"
+    ],
+    "发热": [
+      "发热",
+      "烫",
+      "温度"
+    ]
+  }
+}

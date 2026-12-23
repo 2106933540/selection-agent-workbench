@@ -1,0 +1,60 @@
+{
+  "version": "2026-12-16",
+  "description": "渠道基准表：各渠道的价格带、扣点、佣金、退货率假设与测款阈值。业务方应按自有经营数据校准后覆盖本文件。",
+  "disclaimer": "以下为经验基准值，不是平台官方口径；实际扣点、佣金与退货率随类目、达人层级、店铺类型浮动。报告中引用时必须标注「经验基准·待校准」。",
+  "default_channel": "tmall",
+  "channels": {
+    "douyin_live": {
+      "label": "抖音直播",
+      "price_band": [79, 199],
+      "platform_fee_rate": 0.05,
+      "commission_rate": 0.20,
+      "return_rate_assumption": 0.35,
+      "trial_days": 7,
+      "sell_through_pass": 0.12,
+      "sell_through_reject": 0.08,
+      "first_order_units": [200, 500],
+      "content_requirements": "短视频 ≥3 条（卖点/上身/细节各一）+ 直播切片 ≥2 条；主图需真人上身图",
+      "note": "冲动消费占比高，退货率显著高于货架电商；佣金按达人层级浮动，务必按实际谈定佣金重算"
+    },
+    "tmall": {
+      "label": "天猫",
+      "price_band": [129, 399],
+      "platform_fee_rate": 0.05,
+      "commission_rate": 0.10,
+      "return_rate_assumption": 0.25,
+      "trial_days": 14,
+      "sell_through_pass": 0.10,
+      "sell_through_reject": 0.06,
+      "first_order_units": [300, 800],
+      "content_requirements": "详情页完整尺码表与面料说明；主图 5 张含场景图；需评价晒单积累",
+      "note": "货架电商，搜索权重与评价资产影响大；退货率低于直播但尺码类目仍偏高"
+    },
+    "pdd": {
+      "label": "拼多多",
+      "price_band": [39, 99],
+      "platform_fee_rate": 0.03,
+      "commission_rate": 0.05,
+      "return_rate_assumption": 0.30,
+      "trial_days": 7,
+      "sell_through_pass": 0.15,
+      "sell_through_reject": 0.10,
+      "first_order_units": [500, 1500],
+      "content_requirements": "主图突出价格与规格；详情页简短直接；需配合平台活动报名",
+      "note": "价格敏感度最高，毛利率空间被压缩；靠走量摊薄固定投入，对供应链成本要求苛刻"
+    },
+    "wholesale": {
+      "label": "档口/批发",
+      "price_band": [25, 69],
+      "platform_fee_rate": 0.0,
+      "commission_rate": 0.0,
+      "return_rate_assumption": 0.05,
+      "trial_days": 3,
+      "sell_through_pass": 0.20,
+      "sell_through_reject": 0.12,
+      "first_order_units": [100, 300],
+      "content_requirements": "挂拍图 + 尺码规格表即可；重点是现货速度与补单响应",
+      "note": "价格为批发口径而非零售价；几乎无平台扣点与佣金，但要求现货与快速补单，滞销由档口自行承担"
+    }
+  }
+}

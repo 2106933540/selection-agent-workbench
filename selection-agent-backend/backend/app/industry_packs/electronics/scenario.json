@@ -1,0 +1,207 @@
+{
+  "name": "3C数码选品分析",
+  "version": "2026-12-23",
+  "positioning": "面向3C 数码商品、运营与售后团队，把零散的商品、评论、价格、供应商和趋势资料转成可执行的选品建议、风险与待办。",
+  "materials": [
+    {
+      "type": "competitor_card",
+      "label": "竞品商品卡",
+      "keywords": [
+        "商品卡",
+        "竞品",
+        "competitor"
+      ],
+      "required": true
+    },
+    {
+      "type": "review",
+      "label": "评论摘录",
+      "keywords": [
+        "评论",
+        "评价",
+        "review"
+      ],
+      "required": true
+    },
+    {
+      "type": "price_list",
+      "label": "价格表",
+      "keywords": [
+        "价格表",
+        "价格",
+        "price"
+      ],
+      "required": true
+    },
+    {
+      "type": "supplier_quote",
+      "label": "供应商报价",
+      "keywords": [
+        "供应商",
+        "报价",
+        "quote"
+      ],
+      "required": true
+    },
+    {
+      "type": "return_reason",
+      "label": "退货原因",
+      "keywords": [
+        "退货",
+        "return"
+      ],
+      "required": true
+    },
+    {
+      "type": "trend_note",
+      "label": "类目趋势笔记",
+      "keywords": [
+        "趋势",
+        "笔记",
+        "trend"
+      ],
+      "required": false
+    }
+  ],
+  "data_sources": {
+    "default_mode": "file",
+    "modes": [
+      "file",
+      "database",
+      "mixed"
+    ],
+    "database": {
+      "adapter": "sqlite",
+      "read_only": true,
+      "row_limit": 5000,
+      "datasets": [
+        "price_list",
+        "supplier_quote",
+        "return_reason",
+        "review",
+        "competitor_card",
+        "trend_note"
+      ],
+      "note": "生产环境可将 DATABASE_URL 指向只读副本或数据中台视图，Agent 只按白名单数据集读取，不执行任意 SQL"
+    },
+    "mixed_strategy": "同类资料以文件优先，数据库补齐缺失类型，避免重复统计"
+  },
+  "skills": [
+    {
+      "name": "parse_materials",
+      "role": "接收并解析零散资料包",
+      "stage": 1
+    },
+    {
+      "name": "extract_product_info",
+      "role": "Skill 1：提取 SKU、价格、成本、卖点、差评关键词、退货原因、竞品价格带",
+      "stage": 2
+    },
+    {
+      "name": "finance_calc",
+      "role": "Skill 3：财务测算（毛利、净利、盈亏平衡、库存周转）",
+      "stage": 3
+    },
+    {
+      "name": "assess_risk",
+      "role": "Skill 2：识别毛利、滞销、退货、价格战、供应商交期/合规风险",
+      "stage": 4
+    },
+    {
+      "name": "search_knowledge",
+      "role": "RAG：选品 SOP、类目趋势与竞品情报的口语化检索",
+      "stage": 4
+    },
+    {
+      "name": "build_report",
+      "role": "输出结构化选品报告、风险报告与待办清单",
+      "stage": 5
+    }
+  ],
+  "finance": {
+    "platform_fee_rate": 0.05,
+    "fulfillment_cost": 12.0,
+    "return_handling_cost": 15.0,
+    "fixed_launch_cost": 3000.0,
+    "min_gross_margin": 0.3,
+    "target_gross_margin": 0.45,
+    "target_net_margin": 0.15,
+    "max_inventory_days": 90,
+    "medium_inventory_days": 60,
+    "default_return_rate": 0.1,
+    "default_monthly_sales": 100,
+    "default_commission_rate": 0.0,
+    "max_return_rate": 0.9
+  },
+  "scenarios": {
+    "conservative": {
+      "return_rate_multiplier": 1.5,
+      "sales_multiplier": 0.7,
+      "commission_delta": 0.05
+    },
+    "neutral": {
+      "return_rate_multiplier": 1.0,
+      "sales_multiplier": 1.0,
+      "commission_delta": 0.0
+    },
+    "optimistic": {
+      "return_rate_multiplier": 0.7,
+      "sales_multiplier": 1.3,
+      "commission_delta": -0.05
+    }
+  },
+  "report_sections": [
+    "市场趋势",
+    "竞品对比",
+    "财务测算",
+    "选品结论",
+    "风险等级"
+  ],
+  "todo_templates": [
+    {
+      "id": "T_SHOOT",
+      "title": "拍摄参数、接口与使用场景",
+      "trigger": "recommend",
+      "owner": "视觉团队",
+      "priority": "P1",
+      "due_days": 4,
+      "mode": "assist"
+    },
+    {
+      "id": "T_TRIAL",
+      "title": "{sku} 小单试销 {units} 件，观察 2 周退货率",
+      "trigger": "trial",
+      "owner": "商品运营",
+      "priority": "P1",
+      "due_days": 3,
+      "mode": "assist"
+    },
+    {
+      "id": "T_COMPLIANCE",
+      "title": "{sku} 补齐3C认证/检测报告",
+      "trigger": "compliance_missing",
+      "owner": "合规/质检",
+      "priority": "P0",
+      "due_days": 3,
+      "mode": "review"
+    },
+    {
+      "id": "T_PRICE",
+      "title": "跟踪 {category} 竞品价格带，每周更新",
+      "trigger": "price_watch",
+      "owner": "商品运营",
+      "priority": "P2",
+      "due_days": 7,
+      "mode": "auto"
+    },
+    {
+      "id": "T_COST",
+      "title": "联系供应商补齐 {sku} 成本报价（物料/模组/组装拆分）",
+      "trigger": "cost_missing",
+      "owner": "采购",
+      "priority": "P0",
+      "due_days": 2,
+      "mode": "assist"
+    }
+  ]
+}

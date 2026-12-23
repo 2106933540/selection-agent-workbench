@@ -1,0 +1,136 @@
+{
+  "id": "generic",
+  "name": "通用消费品",
+  "short_name": "通用",
+  "description": "不绑定具体行业的最小规则包，用于新增行业和类目的起点。",
+  "demo_product": {
+    "sku": "SKU-A",
+    "name": "便携保温杯"
+  },
+  "paths": {
+    "scenario": "app/industry_packs/generic/scenario.json",
+    "selection_rules": "app/industry_packs/generic/rules/selection_rules.json",
+    "listing_rules": "app/industry_packs/generic/rules/listing_rules.json",
+    "samples": "app/industry_packs/generic/samples",
+    "knowledge": "app/industry_packs/generic/knowledge"
+  },
+  "labels": {
+    "audience": "通用消费品商品与运营团队",
+    "size_spec": "规格表",
+    "compliance": "质检/合规资料",
+    "compliance_short": "质检",
+    "cost_basis": "物料/加工/包装",
+    "sample_task": "拍摄商品、包装与使用场景",
+    "type_spec": "规格",
+    "knowledge_label": "通用消费品选品知识库"
+  },
+  "review_themes": {
+    "质量": [
+      "质量",
+      "做工",
+      "耐用",
+      "材质",
+      "瑕疵"
+    ],
+    "规格": [
+      "规格",
+      "尺寸",
+      "容量",
+      "颜色",
+      "型号"
+    ],
+    "价格": [
+      "价格",
+      "划算",
+      "性价比",
+      "贵"
+    ],
+    "物流/包装": [
+      "物流",
+      "包装",
+      "破损",
+      "漏",
+      "快递"
+    ],
+    "服务": [
+      "客服",
+      "售后",
+      "退换",
+      "服务"
+    ]
+  },
+  "market_template": {
+    "headers": [
+      "商品标题",
+      "价格",
+      "月销量",
+      "评分",
+      "评价数",
+      "评价内容",
+      "店铺",
+      "商品链接",
+      "退货率"
+    ],
+    "rows": [
+      [
+        "示例商品 A（请替换为平台导出商品）",
+        "99",
+        "2500",
+        "4.7",
+        "600",
+        "质量不错，尺寸合适",
+        "示例店铺",
+        "https://example.com/gen-a",
+        "0.05"
+      ],
+      [
+        "示例商品 B（请替换为平台导出商品）",
+        "69",
+        "1800",
+        "4.5",
+        "320",
+        "性价比高，包装一般",
+        "示例店铺",
+        "https://example.com/gen-b",
+        "0.08"
+      ]
+    ]
+  },
+  "review": {
+    "rating_floor": 4.2,
+    "return_delta_warning": 0.05,
+    "sales_low": -0.3,
+    "sales_high": 0.2
+  },
+  "review_keywords": {
+    "质量": [
+      "质量",
+      "做工",
+      "瑕疵",
+      "不耐用",
+      "坏"
+    ],
+    "规格": [
+      "尺寸",
+      "容量",
+      "规格",
+      "太小",
+      "太大"
+    ],
+    "漏水": [
+      "漏水",
+      "渗",
+      "漏"
+    ],
+    "包装": [
+      "包装",
+      "破损",
+      "划痕"
+    ],
+    "服务": [
+      "客服",
+      "售后",
+      "服务"
+    ]
+  }
+}

@@ -1,0 +1,153 @@
+{
+  "id": "beauty",
+  "name": "美妆个护",
+  "short_name": "美妆",
+  "description": "成分、功效、备案、肤质和合规宣称的美妆个护行业包。",
+  "demo_product": {
+    "sku": "SKU-A",
+    "name": "玻尿酸修护精华液"
+  },
+  "paths": {
+    "scenario": "app/industry_packs/beauty/scenario.json",
+    "selection_rules": "app/industry_packs/beauty/rules/selection_rules.json",
+    "listing_rules": "app/industry_packs/beauty/rules/listing_rules.json",
+    "samples": "app/industry_packs/beauty/samples",
+    "knowledge": "app/industry_packs/beauty/knowledge"
+  },
+  "labels": {
+    "audience": "美妆个护商品、运营与合规团队",
+    "size_spec": "规格表",
+    "compliance": "备案/检测与功效依据",
+    "compliance_short": "备案/检测",
+    "cost_basis": "原料/包材/灌装",
+    "sample_task": "拍摄产品质地、包装与使用场景",
+    "type_spec": "规格",
+    "knowledge_label": "美妆个护选品知识库"
+  },
+  "review_themes": {
+    "成分/配方": [
+      "成分",
+      "配方",
+      "烟酰胺",
+      "玻尿酸",
+      "视黄醇",
+      "氨基酸"
+    ],
+    "功效": [
+      "效果",
+      "有效",
+      "淡纹",
+      "修护",
+      "提亮",
+      "舒缓"
+    ],
+    "肤质/刺激": [
+      "过敏",
+      "刺激",
+      "泛红",
+      "刺痛",
+      "闷痘",
+      "敏感"
+    ],
+    "肤感": [
+      "质地",
+      "吸收",
+      "油腻",
+      "清爽",
+      "黏",
+      "吸收慢"
+    ],
+    "气味": [
+      "味道",
+      "香精",
+      "气味",
+      "刺鼻"
+    ],
+    "包装/服务": [
+      "包装",
+      "漏",
+      "物流",
+      "客服",
+      "快递"
+    ]
+  },
+  "market_template": {
+    "headers": [
+      "商品标题",
+      "价格",
+      "月销量",
+      "评分",
+      "评价数",
+      "评价内容",
+      "店铺",
+      "商品链接",
+      "退货率"
+    ],
+    "rows": [
+      [
+        "示例精华 A（请替换为平台导出商品）",
+        "189",
+        "2800",
+        "4.7",
+        "650",
+        "吸收快，敏感肌友好",
+        "示例店铺",
+        "https://example.com/beauty-a",
+        "0.06"
+      ],
+      [
+        "示例面霜 B（请替换为平台导出商品）",
+        "239",
+        "1900",
+        "4.6",
+        "420",
+        "有点黏腻，包装好看",
+        "示例店铺",
+        "https://example.com/beauty-b",
+        "0.11"
+      ]
+    ]
+  },
+  "review": {
+    "rating_floor": 4.4,
+    "return_delta_warning": 0.05,
+    "sales_low": -0.3,
+    "sales_high": 0.2
+  },
+  "review_keywords": {
+    "过敏/刺激": [
+      "过敏",
+      "刺激",
+      "泛红",
+      "刺痛"
+    ],
+    "闷痘": [
+      "闷痘",
+      "长痘",
+      "爆痘"
+    ],
+    "吸收慢/黏腻": [
+      "吸收慢",
+      "黏",
+      "油腻",
+      "厚重"
+    ],
+    "气味": [
+      "味道",
+      "香精",
+      "刺鼻",
+      "气味"
+    ],
+    "漏液/包装": [
+      "漏",
+      "包装",
+      "按压",
+      "破损"
+    ],
+    "效果不明显": [
+      "没效果",
+      "效果不明显",
+      "无效"
+    ]
+  }
+}

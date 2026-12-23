@@ -1,0 +1,314 @@
+"""统一工作流 API：审批队列、步骤回放、选品导入、上新 SSE 与上线复盘。"""
+
+from __future__ import annotations
+
+import json
+import queue
+import threading
+import time
+from typing import Any, Literal
+from uuid import uuid4
+
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
+
+from app.auth import get_current_user, require_permission
+from app.listing import ListingWorkflowRequest, execute_listing_workflow
+from app import industry
+from app.workflows import store
+from app.workflows.adapters import import_selection_session, persist_listing_result
+from app.workflows.review import ReviewRequest, run_review
+
+router = APIRouter(prefix="/api/workflows", tags=["workflows"])
+
+
+class ApprovalDecision(BaseModel):
+    decision: Literal["approved", "rejected"]
+    comment: str = Field(default="", max_length=2000)
+    decided_by: str = Field(default="human", max_length=80)
+
+
+def _sse(event: str, data: dict[str, Any]) -> str:
+    return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False, default=str)}\n\n"
+
+
+@router.get("")
+def list_workflow_records(type: str | None = None, limit: int = 30, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    permissions = set(user.get("permissions") or [])
+    if "workflow:read_all" in permissions:
+        return {"workflows": store.list_workflows(type, limit)}
+    if type == "listing" and "listing:read" in permissions:
+        return {"workflows": store.list_workflows(type, limit)}
+    return {"workflows": store.list_workflows(type, limit, owner_role=user.get("role"))}
+
+
+@router.get("/approvals")
+def list_approval_queue(status: str | None = "pending", _user: dict = Depends(require_permission("approval:read_all"))) -> dict[str, Any]:
+    return {"approvals": store.list_approvals(status)}
+
+
+class BatchApprovalDecision(BaseModel):
+    approval_ids: list[str] = Field(min_length=1, max_length=100)
+    decision: Literal["approved", "rejected"]
+    comment: str = Field(default="", max_length=2000)
+    decided_by: str = Field(default="human", max_length=80)
+
+
+def _after_approval(approval: dict[str, Any], user: dict[str, Any]) -> None:
+    if approval.get("status") != "approved":
+        return
+    workflow = store.get_workflow(str(approval.get("workflow_id") or ""))
+    if workflow and workflow.get("type") == "selection":
+        try:
+            store.create_handoff_for_selection(workflow["id"], actor=str(user.get("name") or user.get("username") or "manager"))
+        except (KeyError, ValueError):
+            # 审批动作已完成；交接只在全部审批通过后生成，失败不反向破坏审批结果。
+            return
+
+
+@router.post("/approvals/batch")
+def decide_batch(request: BatchApprovalDecision, user: dict = Depends(require_permission("approval:decide"))) -> dict[str, Any]:
+    decided: list[dict[str, Any]] = []
+    missing: list[str] = []
+    blocked: list[str] = []
+    for approval_id in request.approval_ids:
+        try:
+            decided.append(store.decide_approval(
+                approval_id,
+                request.decision,
+                decided_by=str(user.get("name") or user.get("username") or request.decided_by),
+                comment=request.comment,
+            ))
+            _after_approval(decided[-1], user)
+        except KeyError:
+            missing.append(approval_id)
+        except ValueError:
+            blocked.append(approval_id)
+    return {"decided": decided, "missing": missing, "blocked": blocked}
+
+
+@router.post("/approvals/{approval_id}/decision")
+def decide(approval_id: str, decision: ApprovalDecision, user: dict = Depends(require_permission("approval:decide"))) -> dict[str, Any]:
+    try:
+        approval = store.decide_approval(
+            approval_id,
+            decision.decision,
+            decided_by=str(user.get("name") or user.get("username") or decision.decided_by),
+            comment=decision.comment,
+        )
+        _after_approval(approval, user)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="审批记录不存在") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    workflow = store.get_workflow(approval["workflow_id"])
+    return {"approval": approval, "workflow": workflow}
+
+
+class WorkflowControl(BaseModel):
+    actor: str = Field(default="human", max_length=80)
+    reason: str = Field(default="", max_length=500)
+
+
+@router.post("/{workflow_id}/pause")
+def pause(workflow_id: str, control: WorkflowControl, _user: dict = Depends(require_permission("workflow:control"))) -> dict[str, Any]:
+    try:
+        return store.pause_workflow(workflow_id, control.actor, control.reason)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="工作流不存在") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/{workflow_id}/resume")
+def resume(workflow_id: str, control: WorkflowControl, _user: dict = Depends(require_permission("workflow:control"))) -> dict[str, Any]:
+    try:
+        return store.resume_workflow(workflow_id, control.actor, control.reason)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="工作流不存在") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/{workflow_id}/takeover")
+def takeover(workflow_id: str, control: WorkflowControl, _user: dict = Depends(require_permission("workflow:control"))) -> dict[str, Any]:
+    try:
+        return store.manual_takeover(workflow_id, control.actor, control.reason)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="工作流不存在") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/handoffs")
+def list_handoffs(status: str | None = None, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    permissions = set(user.get("permissions") or [])
+    if "task:read_all" in permissions:
+        return {"handoffs": store.list_handoffs(status)}
+    if user.get("role") == "listing":
+        return {"handoffs": store.list_handoffs(status, to_role="listing", assignee=str(user.get("username") or ""), include_unassigned=True)}
+    return {"handoffs": store.list_handoffs(status, selection_created_by=str(user.get("username") or ""))}
+
+
+@router.post("/handoffs/{handoff_id}/accept")
+def accept_handoff(handoff_id: str, user: dict = Depends(require_permission("listing:prepare"))) -> dict[str, Any]:
+    handoff = store.get_handoff(handoff_id)
+    if not handoff:
+        raise HTTPException(status_code=404, detail="上新任务不存在")
+    if handoff.get("to_role") != "listing":
+        raise HTTPException(status_code=403, detail="该任务不属于上新岗位")
+    if handoff.get("assignee") and handoff.get("assignee") != user.get("username"):
+        raise HTTPException(status_code=403, detail="该任务已改派给其他上新负责人")
+    try:
+        item = store.accept_handoff(handoff_id, str(user.get("name") or user.get("username") or "listing"), str(user.get("username") or ""))
+    except (KeyError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"handoff": item}
+
+
+@router.get("/{workflow_id}")
+def get_workflow(workflow_id: str, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    workflow = store.get_workflow(workflow_id)
+    if not workflow:
+        raise HTTPException(status_code=404, detail="工作流不存在")
+    return workflow
+
+
+@router.post("/selection/{session_id}/import")
+def import_selection(session_id: str, user: dict = Depends(require_permission("selection:run"))) -> dict[str, Any]:
+    try:
+        return import_selection_session(session_id, actor=str(user.get("name") or user.get("username") or ""))
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="选品会话不存在") from exc
+
+
+@router.post("/selection/{session_id}/confirm")
+def confirm_selection(session_id: str, user: dict = Depends(require_permission("selection:confirm"))) -> dict[str, Any]:
+    workflow_id = f"selection_{session_id}"
+    actor = str(user.get("name") or user.get("username") or "operator")
+    if not store.get_workflow(workflow_id):
+        try:
+            import_selection_session(session_id, actor=actor)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="选品会话不存在") from exc
+    try:
+        workflow = store.confirm_selection(workflow_id, actor)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="选品工作流不存在") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"workflow": workflow}
+
+
+@router.post("/listing/run")
+def run_listing_stream(request: ListingWorkflowRequest, user: dict = Depends(require_permission("listing:prepare"))) -> StreamingResponse:
+    """上新工作流 SSE：实时 handoff、暂停/恢复、人工接管，结束后写入统一存储。"""
+    workflow_id = f"listing_{uuid4().hex[:12]}"
+    sku = request.selected_sku or "SKU-A"
+    handoff_id = request.handoff_id
+    if user.get("role") == "listing" and not handoff_id:
+        raise HTTPException(status_code=400, detail="上新任务需要由选品审批交接生成")
+    if handoff_id:
+        handoff = store.get_handoff(handoff_id)
+        if not handoff:
+            raise HTTPException(status_code=404, detail="上新任务不存在")
+        if handoff.get("to_role") != "listing":
+            raise HTTPException(status_code=403, detail="该任务不属于上新岗位")
+        if handoff.get("assignee") and handoff.get("assignee") != user.get("username"):
+            raise HTTPException(status_code=403, detail="该任务已改派给其他上新负责人")
+        if handoff.get("status") in {"completed", "cancelled"}:
+            raise HTTPException(status_code=400, detail="上新任务已结束")
+        store.accept_handoff(handoff_id, str(user.get("name") or user.get("username") or "listing"), str(user.get("username") or ""))
+    store.create_workflow(
+        workflow_id,
+        "listing",
+        f"上新方案 · {sku}",
+        status="running",
+        sku=sku,
+        channel=request.channel,
+        context={"selection_session_id": request.selection_session_id, "pack_id": industry.resolve_pack_id(request.pack_id), "handoff_id": handoff_id or ""},
+        created_by=str(user.get("name") or user.get("username") or ""),
+        owner_role="listing",
+    )
+    events_queue: queue.Queue[tuple[str, Any]] = queue.Queue()
+    collected: list[dict[str, Any]] = []
+
+    def control_event(status: str, agent: str, summary: str) -> None:
+        payload = {"type": "control", "agent": "system", "status": status, "summary": summary, "at_step": agent}
+        store.add_event(workflow_id, "control", "system", payload)
+        events_queue.put(("handoff", payload))
+
+    def before_step(agent: str) -> None:
+        paused_announced = False
+        while True:
+            workflow = store.get_workflow(workflow_id)
+            status = (workflow or {}).get("status", "running")
+            if status == "paused":
+                if not paused_announced:
+                    control_event("paused", agent, f"工作流已暂停，等待恢复（下一步：{agent}）")
+                    paused_announced = True
+                time.sleep(0.3)
+                continue
+            if status == "manual_takeover":
+                raise RuntimeError("工作流已转人工接管，自动执行已停止")
+            if status in {"rejected", "failed", "cancelled"}:
+                raise RuntimeError(f"工作流状态为 {status}，自动执行已停止")
+            if paused_announced:
+                control_event("resumed", agent, f"工作流已恢复，继续执行：{agent}")
+            return
+
+    def worker() -> None:
+        try:
+            def on_event(event: dict[str, Any]) -> None:
+                collected.append(event)
+                events_queue.put(("handoff", event))
+
+            result = execute_listing_workflow(
+                request,
+                on_event=on_event,
+                workflow_id=workflow_id,
+                before_step=before_step,
+            )
+            persist_listing_result(result, collected, actor=str(user.get("name") or user.get("username") or ""), handoff_id=handoff_id)
+            if handoff_id:
+                store.complete_handoff(handoff_id, workflow_id)
+            events_queue.put(("done", result))
+        except Exception as exc:  # 流式响应必须把异常转成可读错误
+            current = store.get_workflow(workflow_id) or {}
+            if current.get("status") == "running":
+                store.update_workflow(workflow_id, status="failed", error=f"{exc.__class__.__name__}: {exc}")
+            events_queue.put(("error", f"{exc.__class__.__name__}: {exc}"))
+        finally:
+            events_queue.put(("end", None))
+
+    threading.Thread(target=worker, daemon=True).start()
+
+    def event_stream():
+        yield _sse("started", {"workflow_id": workflow_id, "sku": sku, "channel": request.channel})
+        while True:
+            kind, payload = events_queue.get()
+            if kind == "end":
+                break
+            if kind == "handoff":
+                yield _sse("handoff", payload)
+            elif kind == "done":
+                yield _sse("done", payload)
+            elif kind == "error":
+                yield _sse("error", {"message": str(payload)})
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "Connection": "keep-alive", "X-Accel-Buffering": "no"},
+    )
+
+
+@router.post("/review")
+def review(request: ReviewRequest, _user: dict = Depends(require_permission("review:run"))) -> dict[str, Any]:
+    try:
+        return run_review(request)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="上新工作流不存在") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc

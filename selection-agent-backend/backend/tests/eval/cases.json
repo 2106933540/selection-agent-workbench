@@ -1,0 +1,20 @@
+[
+  {"id": "E01", "category": "normal", "name": "价格表解析出 5 个候选 SKU", "check": "material_count", "file": "价格表.csv", "expect": {"min": 5}},
+  {"id": "E02", "category": "normal", "name": "竞品商品卡解析出 15 张卡", "check": "material_count", "file": "竞品商品卡.txt", "expect": {"min": 15}},
+  {"id": "E03", "category": "normal", "name": "信息提取覆盖 5 个 SKU 且可财务测算", "check": "extraction_sku_count", "expect": {"min": 5}},
+  {"id": "E04", "category": "normal", "name": "竞品价格带计算正确（羽绒服 339-499）", "check": "price_band", "expect": {"category": "羽绒服", "min": 339, "max": 499}},
+  {"id": "E05", "category": "normal", "name": "毛利率跌破红线的半身裙判暂缓", "check": "finance_verdict", "expect": {"sku": "SKU-D", "verdict": "reject"}},
+  {"id": "E06", "category": "normal", "name": "打底衫达到主推标准", "check": "finance_verdict", "expect": {"sku": "SKU-E", "verdict": "recommend"}},
+  {"id": "E07", "category": "normal", "name": "价格战规则命中半身裙", "check": "risk_rule", "expect": {"rule_id": "S004", "ref": "SKU-D"}},
+  {"id": "E08", "category": "normal", "name": "报告五段式结构齐全", "check": "report_sections", "expect": {"sections": ["市场趋势", "竞品对比", "财务测算", "选品结论", "风险等级"]}},
+  {"id": "E09", "category": "normal", "name": "选品结论给出主推 SKU-E", "check": "conclusion", "expect": {"sku": "SKU-E", "verdict": "recommend"}},
+  {"id": "E10", "category": "normal", "name": "待办覆盖核价/尺码/试销/拍摄/合规/竞品价格", "check": "todo_contains", "expect": {"substrings": ["核价", "尺码表", "小单试销", "拍摄", "合规检测", "竞品价格"]}},
+  {"id": "E11", "category": "normal", "name": "口语化提问能召回库存 SOP", "check": "search_colloquial", "expect": {"query": "这个半身裙会不会压货", "contains": "库存"}},
+  {"id": "E12", "category": "dirty", "name": "缺少成本列被识别为数据缺口", "check": "parse_warnings", "file": "供应商报价_缺成本.csv", "expect": {"substring": "缺少必备列"}},
+  {"id": "E13", "category": "dirty", "name": "不支持格式返回结构化错误", "check": "parse_error", "file": "unsupported_sample.bin", "expect": {"error_type": "unsupported_file"}},
+  {"id": "E14", "category": "dirty", "name": "脏价格表隔离重复/空主键/非法数字", "check": "dirty_count", "file": "价格表_脏数据.csv", "expect": {"min": 3}},
+  {"id": "E15", "category": "boundary", "name": "缺成本时先出待补充清单与核价待办", "check": "gap_checklist", "expect": {}},
+  {"id": "E16", "category": "boundary", "name": "零 SKU 输入报告仍可渲染", "check": "report_empty_ok", "expect": {}},
+  {"id": "E17", "category": "normal", "name": "数据库接入 6 个数据集且行数完整", "check": "database_datasets", "expect": {"datasets": 6, "min_rows": 5}},
+  {"id": "E18", "category": "normal", "name": "仅用数据库也能产出同构选品报告", "check": "database_pipeline", "expect": {"sku_min": 5, "risk_min": 10}}
+]

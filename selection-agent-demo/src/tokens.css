@@ -1,0 +1,160 @@
+/**
+ * 设计变量（唯一来源）。
+ * 视觉方向：沿用项目既有 tokens.css 的品牌蓝 #2F6BFF，
+ * 统一为“深蓝技术工作台”：最暗的深墨蓝侧栏 + 稍亮的深蓝工作区 + 深蓝主行动。
+ * 品牌蓝 #2F6BFF 保留为 Logo/焦点/小面积识别色，工作区大面使用 --brand-muted。
+ * 组件只引用变量或本文件定义的语义值。
+ */
+
+:root {
+  /* ---------- 品牌色 ---------- */
+  --brand: #2f6bff;
+  --brand-50: #172a4a;
+  --brand-100: #1c335b;
+  --brand-200: #27477c;
+  --brand-500: #4b7dff;
+  --brand-600: #1f55d6;
+  --brand-700: #1743ad;
+  --brand-muted: #3a66c4;
+  --brand-muted-600: #2f55a8;
+  --brand-muted-700: #23417e;
+  --brand-ink: #93b4f7;
+  --brand-ink-strong: #bfd2ff;
+  --brand-800: #102f7d;
+
+  /* ---------- 辅助色 ---------- */
+  --accent-cyan: #6a9ab2;
+  --accent-cyan-50: #132634;
+  --accent-violet: #8a8ed6;
+  --accent-amber: #c29a63;
+  --accent-amber-50: #2a2318;
+
+  /* ---------- 语义色 ---------- */
+  --success: #49c08a;
+  --success-600: #37a574;
+  --warning: #e4a445;
+  --error: #f07070;
+  --info: #6aaadf;
+
+  --success-bg: rgba(73, 192, 138, 0.14);
+  --warning-bg: rgba(228, 164, 69, 0.14);
+  --error-bg: rgba(240, 112, 112, 0.14);
+  --info-bg: rgba(106, 170, 223, 0.14);
+
+  /* ---------- 中性色阶（至少 5 级） ---------- */
+  --white: #ffffff;
+  --gray-0: #ffffff;
+  --gray-25: #fbfcfd;
+  --gray-50: #f5f7fa;
+  --gray-100: #eef1f5;
+  --gray-200: #e3e8ee;
+  --gray-300: #cfd6de;
+  --gray-400: #9aa4b2;
+  --gray-500: #6b7785;
+  --gray-600: #4e5a67;
+  --gray-700: #35414d;
+  --gray-800: #222b35;
+  --gray-900: #151a21;
+  --gray-950: #0b0f14;
+
+  --text-primary: #e6eef8;
+  --text-secondary: #aebecd;
+  --text-tertiary: #8497ab;
+  --text-inverse: #0b1724;
+  --border: rgba(154, 184, 220, 0.18);
+  --border-strong: rgba(154, 184, 220, 0.28);
+  --border-subtle: rgba(154, 184, 220, 0.12);
+  --surface: #152638;
+  --surface-subtle: #112030;
+  --surface-muted: #0c1824;
+  --page-bg: #0e1b29;
+
+  /* ---------- 侧栏与顶栏 ---------- */
+  --sidebar-bg: #070c12;
+  --sidebar-surface: #0d141c;
+  --sidebar-surface-hover: #121b26;
+  --sidebar-text: #cfd9e4;
+  --sidebar-muted: #7e8c9d;
+  --sidebar-faint: #7f93a9;
+  --sidebar-border: rgba(255, 255, 255, 0.08);
+  --sidebar-active: rgba(47, 107, 255, 0.16);
+  --sidebar-active-border: rgba(92, 141, 255, 0.3);
+  --topbar-height: 76px;
+
+  /* ---------- 字体 ---------- */
+  --font-sans: "Inter", "SF Pro Display", "Segoe UI Variable", "Segoe UI",
+    "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", "SFMono-Regular", Consolas,
+    monospace;
+
+  --fs-12: 12px;
+  --fs-13: 13px;
+  --fs-14: 14px;
+  --fs-16: 16px;
+  --fs-20: 20px;
+  --fs-24: 24px;
+  --fs-32: 32px;
+  --lh: 1.6;
+  --lh-tight: 1.5;
+  --lh-heading: 1.25;
+
+  /* ---------- 间距（4px 栅格） ---------- */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+  --sp-10: 40px;
+  --sp-12: 48px;
+  --space-1: var(--sp-1);
+  --space-2: var(--sp-2);
+  --space-3: var(--sp-3);
+  --space-4: var(--sp-4);
+  --space-5: var(--sp-5);
+  --space-6: var(--sp-6);
+  --space-8: var(--sp-8);
+  --space-10: var(--sp-10);
+
+  /* ---------- 圆角 ---------- */
+  --r-xs: 4px;
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 16px;
+  --r-2xl: 20px;
+  --r-xl: 24px;
+  --r-full: 999px;
+
+  /* ---------- 阴影（卡片 / 浮层 / 模态框） ---------- */
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.2), 0 8px 24px rgba(0, 0, 0, 0.26);
+  --shadow-2: 0 16px 40px rgba(0, 0, 0, 0.35);
+  --shadow-3: 0 28px 80px rgba(0, 0, 0, 0.45);
+  --shadow-card: var(--shadow-1);
+  --shadow-popover: var(--shadow-2);
+  --shadow-modal: var(--shadow-3);
+  --shadow-sidebar: 18px 0 50px rgba(0, 0, 0, 0.28);
+
+  /* ---------- 动效 ---------- */
+  --dur-fast: 150ms;
+  --dur-base: 200ms;
+  --dur-slow: 280ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --transition:
+    transform var(--dur-fast) var(--ease),
+    opacity var(--dur-fast) var(--ease),
+    background-color var(--dur-base) var(--ease),
+    border-color var(--dur-base) var(--ease),
+    color var(--dur-base) var(--ease),
+    box-shadow var(--dur-base) var(--ease);
+
+  /* ---------- 焦点可见性 ---------- */
+  --focus-ring: 0 0 0 3px rgba(75, 125, 255, 0.42);
+
+  /* ---------- 布局 ---------- */
+  --reading-width: 760px;
+  --content-width: 1180px;
+  --sidebar-width: 276px;
+  --code-bg: #0a121b;
+  --code-fg: #d1d9e4;
+}

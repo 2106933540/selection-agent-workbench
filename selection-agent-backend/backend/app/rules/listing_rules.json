@@ -1,0 +1,122 @@
+{
+  "version": "2026-12-23-demo",
+  "disclaimer": "本文件是作品集合成演示规则，不是淘宝/京东官方发布规范；渠道要求、禁用词和素材清单需按实际类目与平台规则人工复核。",
+  "source": {
+    "type": "demo",
+    "name": "作品集合成规则",
+    "official": false,
+    "verified_at": "",
+    "urls": [],
+    "note": "可通过 LISTING_RULES_PATH 指向经人工核验的规则包，并在 source.official=true、verified_at 中记录校验信息。"
+  },
+  "channels": {
+    "taobao": {
+      "label": "淘宝",
+      "material_checks": [
+        {
+          "key": "basic_info",
+          "label": "商品基础信息",
+          "match_names": ["商品基础信息"],
+          "owner": "商品运营",
+          "priority": "P0",
+          "due_days": 2,
+          "mode": "assist",
+          "detail": "商品名称、类目、价格与目标人群"
+        },
+        {
+          "key": "size_spec",
+          "label": "SKU 规格与尺码",
+          "match_names": ["SKU 规格与尺码", "尺码"],
+          "owner": "商品运营",
+          "priority": "P0",
+          "due_days": 2,
+          "mode": "assist",
+          "detail": "尺码表、颜色与规格"
+        },
+        {
+          "key": "material",
+          "label": "材质与检测资料",
+          "match_names": ["材质与检测资料", "材质", "检测"],
+          "owner": "质检",
+          "priority": "P0",
+          "due_days": 3,
+          "mode": "review",
+          "detail": "面料成分、检测报告与合规信息"
+        }
+      ],
+      "price_check": {
+        "key": "price",
+        "label": "成本与定价确认",
+        "owner": "采购",
+        "priority": "P0",
+        "due_days": 2,
+        "mode": "assist",
+        "detail": "核对成本、售价与毛利率"
+      },
+      "content": {
+        "title_max_chars": 30,
+        "selling_points_min": 3,
+        "minimum_images": 5,
+        "image_requirements": "主图 5 张：整体版型、场景、面料细节、尺码信息和搭配图；尺码表与成分说明放详情页",
+        "detail_outline": ["商品基础信息", "尺码表", "面料成分与洗护", "细节展示", "搭配场景", "售后说明"],
+        "required_fields": ["title", "selling_points", "image_brief", "detail_outline"]
+      },
+      "banned_terms": ["国家级", "最顶级", "全网最低", "最佳", "最好", "100%", "绝对", "根治", "纯天然", "零风险", "永不", "顶级", "第一"],
+      "guidance": "货架电商：信息完整、评价资产与搜索表达是重点；不得使用无法举证的绝对化表述。"
+    },
+    "jd": {
+      "label": "京东",
+      "material_checks": [
+        {
+          "key": "basic_info",
+          "label": "商品基础信息",
+          "match_names": ["商品基础信息"],
+          "owner": "商品运营",
+          "priority": "P0",
+          "due_days": 2,
+          "mode": "assist",
+          "detail": "商品名称、类目、价格与目标人群"
+        },
+        {
+          "key": "size_spec",
+          "label": "SKU 规格与尺码",
+          "match_names": ["SKU 规格与尺码", "尺码"],
+          "owner": "商品运营",
+          "priority": "P0",
+          "due_days": 2,
+          "mode": "assist",
+          "detail": "尺码表、颜色与规格"
+        },
+        {
+          "key": "material",
+          "label": "材质与检测资料",
+          "match_names": ["材质与检测资料", "材质", "检测"],
+          "owner": "质检",
+          "priority": "P0",
+          "due_days": 3,
+          "mode": "review",
+          "detail": "面料成分、检测报告与合规信息"
+        }
+      ],
+      "price_check": {
+        "key": "price",
+        "label": "成本与定价确认",
+        "owner": "采购",
+        "priority": "P0",
+        "due_days": 2,
+        "mode": "assist",
+        "detail": "核对成本、售价与毛利率"
+      },
+      "content": {
+        "title_max_chars": 30,
+        "selling_points_min": 3,
+        "minimum_images": 6,
+        "image_requirements": "主图 6 张：白底、细节、尺码、场景与搭配；提供清晰参数和售后说明",
+        "detail_outline": ["商品基础信息", "参数表", "尺码表", "面料成分与洗护", "细节展示", "服务保障"],
+        "required_fields": ["title", "selling_points", "image_brief", "detail_outline"]
+      },
+      "banned_terms": ["国家级", "最顶级", "全网最低", "最佳", "最好", "100%", "绝对", "根治", "纯天然", "零风险", "永不", "顶级", "第一"],
+      "guidance": "自营/开放平台均重视规范参数与服务信息；不得使用无法举证的绝对化表述。"
+    }
+  }
+}

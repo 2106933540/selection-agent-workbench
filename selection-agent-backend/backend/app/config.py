@@ -1,0 +1,68 @@
+"""全局配置：所有路径与运行参数集中管理，适配内网/NAS 部署。"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# backend/app/config.py -> backend/
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+DATA_DIR = BACKEND_DIR / "app" / "data"
+SAMPLE_DIR = DATA_DIR / "samples"
+KNOWLEDGE_DIR = DATA_DIR / "knowledge"
+SCENARIO_FILE = BACKEND_DIR / "app" / "scenario.json"
+RULE_FILE = BACKEND_DIR / "app" / "rules" / "selection_rules.json"
+CHANNEL_FILE = BACKEND_DIR / "app" / "rules" / "channel_benchmarks.json"
+RUNS_DIR = BACKEND_DIR / "runs"
+DEMO_DB_PATH = DATA_DIR / "selection_demo.db"
+DEFAULT_DATABASE_URL = f"sqlite:///{DEMO_DB_PATH.as_posix()}"
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=BACKEND_DIR / ".env", env_file_encoding="utf-8", extra="ignore"
+    )
+
+    llm_mode: str = "mock"  # mock | deepseek
+    deepseek_api_key: str = ""
+    deepseek_base_url: str = "https://api.deepseek.com"
+    model_name: str = "deepseek-chat"
+
+    # 本机演示默认启用登录；测试通过 AUTH_DISABLED=1 使用本地测试身份。
+    # 生产环境必须使用 SSO/OIDC，并替换 auth_secret。
+    auth_disabled: bool = False
+    auth_secret: str = "dev-only-change-me"
+    auth_demo_enabled: bool = True
+
+    # 数据接入：文件 / 只读数据库并行支持
+    database_url: str = DEFAULT_DATABASE_URL
+    db_row_limit: int = 5000
+    db_read_only: bool = True
+    upload_max_mb: int = 10
+
+    reference_now: str = "2026-12-14 18:00:00"
+    max_agent_steps: int = 18
+    max_consecutive_failures: int = 3
+    llm_timeout_seconds: int = 30
+    llm_max_retry: int = 1
+    # 成本估算：按本机配置的每百万 token 单价计算，不写死供应商价格
+    llm_input_price_per_million: float = 0.0
+    llm_output_price_per_million: float = 0.0
+    llm_price_currency: str = "USD"
+    listing_rules_path: str = ""
+    # 外接连接器：默认关闭；配置后由本机主动调用，不会自动改写业务规则
+    publish_webhook_url: str = ""
+    customer_feed_url: str = ""
+    competitor_feed_url: str = ""
+    integration_token: str = ""
+    integration_timeout_seconds: int = 10
+
+    @property
+    def clock(self) -> datetime:
+        """演示时钟，保证 demo 与测试结果可复现。"""
+        return datetime.strptime(self.reference_now, "%Y-%m-%d %H:%M:%S")
+
+
+settings = Settings()
