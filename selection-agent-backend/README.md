@@ -303,7 +303,7 @@ demo/
 - 后端自动识别商品标题、价格、销量/交易指数、评分、评价数、评价内容、店铺、链接、退货率等列。
 - `Market Data Normalizer` 做数值归一化、指标计算和评价主题计数；`Market Analyst` 优先真实模型写结论，Mock/失败时使用规则摘要。
 - 结果写入统一工作流存储（类型 `market_comparison`），创建审批项，并可在“查看工作流”中回放。
-- 详细字段、示例和边界见 [docs/MARKET_CSV_IMPORT.md](docs/MARKET_CSV_IMPORT.md)。
+- 详细字段、示例和边界见 [docs/MARKET_CSV_IMPORT.md](../docs/MARKET_CSV_IMPORT.md)。
 
 
 ---
@@ -327,7 +327,7 @@ demo/
 
 工作台左上角选择行业包；切换时会清空当前选品/上新/市场展示和材料上下文。旧 `/api/chat/stream` 入口已移除；当前主工作台统一使用 `/api/ops/agent/chat` 与 `/api/run`。
 
-新增行业只需复制 `generic` 包并修改配置/样例/知识库，不改 Agent 主循环和审批存储。详见 [docs/INDUSTRY_PACKS.md](docs/INDUSTRY_PACKS.md)。
+新增行业只需复制 `generic` 包并修改配置/样例/知识库，不改 Agent 主循环和审批存储。详见 [docs/INDUSTRY_PACKS.md](../docs/INDUSTRY_PACKS.md)。
 
 
 ---

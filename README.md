@@ -4,6 +4,16 @@
 
 > 当前是作品集 MVP：领域对话需要真实模型配置；材料、任务、AgentRun、客服样本、工作流、审批和证据使用本机 SQLite，旧的 `ops_workspace.json` 会自动迁移。外部发布/客服/竞品连接器默认关闭，规则包默认标记为未官方校验；演示页面、合成样例和规则示例不代表淘宝/京东当前完整平台规范。
 
+## 界面预览
+
+![登录页](docs/screenshots/login.png)
+
+![运营任务进度](docs/screenshots/operator-task.png)
+
+![选品结果图表](docs/screenshots/selection-charts.png)
+
+![主决策 SLA 管理](docs/screenshots/manager-sla.png)
+
 ## 当前能演示什么
 
 - **角色化多工作台**：同一个后端、同一套工作流和报告数据；运营、上新、主决策、管理员登录后进入不同首页和导航，后端按动作权限校验。
@@ -11,7 +21,7 @@
 - **主决策管理总览**：在授权范围内查看全局进度、待审批、交接任务和报告，可发起催办、提升优先级、把上新任务改派给具体负责人；管理 Agent 对话可执行“催办上新/催办待审批/改派/运行升级检查”，不会自动审批或发布。
 - **结果总结图表**：选品结果包含 SKU 指标、结论/毛利率/风险分布图表、数据表、风险、数据缺口和待办。
 - **SLA 自动升级**：后台每 15 分钟巡检，超时未审批、未分配/未接手交接和未处理催办会生成幂等提醒；只提醒，不自动审批或发布。
-- **生产认证与组织隔离**：支持本地演示账号或 oauth2-proxy/Keycloak 等 OIDC/SSO 网关；请求按组织隔离工作流、审批、交接、催办和报告。
+- **生产认证与组织隔离**：支持本地演示账号或 oauth2-proxy/Keycloak 等 OIDC/SSO 网关；请求按组织隔离工作流、审批、交接、催办、报告和运营工作区数据。
 - **多行业包**：服装、美妆个护、3C 数码、通用消费品共用同一套工作流；行业包控制选品场景/风险规则/样例/知识库、上新检查项/内容要求/禁用词、市场评价主题、复盘阈值。切换行业包会清空当前展示结果，历史任务和审批保留。
 - **任务式运营流程**：运营选品页按“准备资料 → 运行分析 → 确认结论 → 主决策审批交接”展示任务进度，只保留对话/结果两个必要标签；结构化结论、风险、缺口、待办和 trace 在结果页。
 - **市场对比（方案 C）**：从生意参谋/京东商智导出两个关键词或款式的商品 CSV，分别上传后一键比较价格、销量/交易指数、评分、评价数、退货率和评价主题；生成结论、数据缺口与审批工作流。不自动抓取平台页面。
@@ -30,7 +40,7 @@
 ## 架构
 
 ```text
-React / TypeScript 统一对话工作台
+React / TypeScript 多岗位运营工作台
   ├─ 首页、领域对话、本地历史会话
   ├─ 材料清单、共享任务、客服样本、运行记录
   └─ 浏览器端 CSV 映射与脱敏、localStorage 回退
@@ -133,7 +143,7 @@ python -m pytest -q
 | `POST /api/auth/login` | 角色账号登录 |
 | `GET /api/auth/me` | 当前登录用户和权限 |
 | `GET /api/management/overview` | 主决策全局总览 |
-| `POST /api/management/agent/chat` | 只读管理 Agent 对话 |
+| `POST /api/management/agent/chat` | 管理 Agent 对话，可执行催办/改派/升级检查 |
 | `POST /api/management/reminders` | 发起提醒/催办 |
 | `GET /api/management/team` | 按岗位查看可改派负责人 |
 | `POST /api/management/handoffs/{id}/reassign` | 主决策改派交接任务 |
@@ -213,6 +223,10 @@ python -m pytest -q
 - [x] 把共享商品、AgentRun、Task、材料、客服样本迁移到关系型契约
 - [x] 全链路 token 统计、审批备注与批量审批、工作流暂停/恢复/人工接管
 - [x] 规则来源元数据、发布门禁、客服/竞品外部 feed 连接器（默认关闭）
+- [x] 角色登录、多岗位工作台、选品确认与自动交接
+- [x] 主决策管理总览、催办、改派、SLA 自动升级和管理 Agent 动作
+- [x] 生产 SSO 网关接入、组织隔离和生产启动保护
+- [x] 选品结果图表、任务式运营流程和移动端适配
 
 ### 后续补充
 
@@ -233,7 +247,6 @@ python -m pytest -q
 
 ```text
 selection-agent-backend/  选品 Agent 后端、运营工作区 API 与测试
-selection-agent-demo/     React 统一对话工作台
-docs/                     演示脚本、安全检查与清理报告
-PROJECT_PLAN.md           分阶段执行计划
+selection-agent-demo/     React 多岗位运营工作台
+docs/                     产品大纲、演示脚本、设计系统与安全检查
 ```
