@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { Button, Card, Checkbox, Empty, Input, Modal, Popover, Segmented, Select, Skeleton, Tag, message } from 'antd'
+import { Button, Card, Empty, Input, Modal, Popover, Segmented, Select, Skeleton, Tag, message } from 'antd'
 import { runSelectionAnalysis, type SelectionTraceEvent } from './selectionApi'
 import { runListingWorkflowStream, type ListingWorkflowResult } from './listingApi'
 import { fetchCompetitorSnapshots, fetchIntegrationStatus, publishWorkflow, syncCompetitorSnapshots, syncCustomerFeedback, type IntegrationStatus } from './integrationApi'
@@ -10,6 +10,8 @@ const SelectionCharts = lazy(() => import('./charts'))
 const ChatMarkdown = lazy(() => import('./ChatMarkdown'))
 import ThemeSwatches from './ThemeSwatches'
 import AppIcon from './icons'
+const ApprovalQueue = lazy(() => import('./ApprovalQueue'))
+const ManagementWorkflowTable = lazy(() => import('./ManagementWorkflowTable'))
 import { agents, roleNavigation, tabItems, pageLabels, pageDescriptions, pageIcons, ROLE_CARDS, type Domain, type Page, type Tab } from './appConfig'
 import { acceptHandoff, ackReminder, createReminder, fetchHandoffs, fetchManagementOverview, fetchMyReminders, fetchTeam, reassignHandoff, runEscalation, sendManagementChat, setHandoffPriority, type Handoff, type ManagementOverview, type Reminder, type TeamMember } from './managementApi'
 import { confirmSelection, controlWorkflow, decideApproval, decideApprovalBatch, fetchApprovals, fetchWorkflow, fetchWorkflows, importSelectionWorkflow, runPostLaunchReview, type ApprovalItem, type ReviewResult, type WorkflowRecord, type WorkflowSummary } from './workflowApi'
@@ -1792,67 +1794,35 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
     )
   }
 
-  const renderApprovals = () => {
-    const visibleApprovals = approvals.filter(approval => matchesQuery([approval.title, approval.workflow_title, approval.workflow_type, approval.sku, approval.requested_by], approvalQuery))
-    const visibleIds = visibleApprovals.map(approval => approval.id)
-    const allVisibleSelected = visibleIds.length > 0 && visibleIds.every(id => approvalSelection.includes(id))
-    const someVisibleSelected = visibleIds.some(id => approvalSelection.includes(id))
-    return (
-    <div className="wb-page-stack">
-      <Card className="ops-panel" size="small" title="人工审批队列" extra={<><Tag>{visibleApprovals.length} / {approvals.length} 待处理</Tag><Button size="small" onClick={() => void loadApprovals('pending')}>刷新</Button></>}>
-        <p className="wb-note">这里汇总选品结论、上新计划、内容/合规和上线复盘的待审批项；审批动作写入工作流状态，不会自动发布。</p>
-        <div className="wb-result-actions">
-          <Input size="small" value={approvalQuery} onChange={event => setApprovalQuery(event.target.value)} prefix={<AppIcon name="selection" size={15} />} placeholder="搜索审批标题、SKU、类型或发起岗位" allowClear />
-          <Input size="small" value={batchComment} onChange={event => setBatchComment(event.target.value)} placeholder="批量审批备注（可选）" aria-label="批量审批备注" />
-        </div>
-        <div className="wb-batch-toolbar">
-          <Checkbox
-            checked={allVisibleSelected}
-            indeterminate={someVisibleSelected && !allVisibleSelected}
-            disabled={!visibleIds.length}
-            onChange={event => setApprovalSelection(current => event.target.checked ? Array.from(new Set([...current, ...visibleIds])) : current.filter(id => !visibleIds.includes(id)))}
-          >全选当前 {visibleIds.length} 项</Checkbox>
-          <span className="wb-note">已选 {approvalSelection.length} 项</span>
-          <Button size="small" type="primary" loading={approvalBusy} disabled={!approvalSelection.length} onClick={() => void handleBatchApproval('approved', approvalSelection)}>通过所选</Button>
-          <Button size="small" danger loading={approvalBusy} disabled={!approvalSelection.length} onClick={() => void handleBatchApproval('rejected', approvalSelection)}>拒绝所选</Button>
-        </div>
-        {approvalsLoading ? <Skeleton active paragraph={{ rows: 4 }} /> : visibleApprovals.length ? visibleApprovals.map(approval => (
-          <div className="wb-approval" key={approval.id}>
-            <div className="wb-approval-head">
-              <Checkbox className="wb-approval-select" checked={approvalSelection.includes(approval.id)} onChange={event => setApprovalSelection(current => event.target.checked ? Array.from(new Set([...current, approval.id])) : current.filter(id => id !== approval.id))} aria-label={`选择审批 ${approval.title}`} />
-              <div><b>{approval.title}</b><small>{approval.workflow_title} · {approval.workflow_type} · {approval.sku || '—'} · {approval.channel || '—'} · 发起：{approval.requested_by || 'system'}</small></div>
-              <Tag color="gold">{approval.status}</Tag>
-            </div>
-            <div className="wb-diff">
-              {approval.diff?.kind === 'new' && <Tag>首次生成</Tag>}
-              {approval.diff?.kind === 'update' && <Tag>重新生成</Tag>}
-              {(approval.diff?.items ?? []).map((item, index) => <div className="wb-diff-item" key={`${approval.id}-${index}`}>
-                <b>{item.field}</b><span><span className="wb-diff-before">{formatValue(item.before)}</span><span className="wb-diff-arrow">→</span><span>{formatValue(item.after)}</span></span>
-              </div>)}
-            </div>
-            <div className="wb-result-actions">
-              <Input size="small" value={approvalComments[approval.id] ?? ''} onChange={event => setApprovalComments(current => ({ ...current, [approval.id]: event.target.value }))} placeholder="审批备注（可选）" aria-label={`${approval.title}审批备注`} />
-              <Button type="primary" size="small" loading={approvalBusy} onClick={() => void handleApprovalDecision(approval, 'approved')}>通过</Button>
-              <Button danger size="small" loading={approvalBusy} onClick={() => void handleApprovalDecision(approval, 'rejected')}>拒绝</Button>
-              <Button size="small" onClick={() => void openWorkflowDetail(approval.workflow_id)}>查看步骤</Button>
-            </div>
-          </div>
-        )) : <Empty className="wb-empty-state" image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无待审批项">
-          <p className="wb-note">运行选品分析、生成上新方案或完成上线复盘后，审批项会出现在这里。</p>
-          <div className="wb-empty-actions">
-            <Button size="small" type="primary" onClick={() => { setPage('selection'); setTab('result') }}>去运行选品分析</Button>
-            <Button size="small" onClick={() => { setPage('listing'); setTab('result') }}>去生成上新方案</Button>
-          </div>
-        </Empty>}
-      </Card>
-      {renderGuideCard('审批流', 'HITL', [
+  const renderApprovals = () => (
+    <Suspense fallback={<div className="wb-page-stack"><Card className="ops-panel" size="small"><Skeleton active paragraph={{ rows: 8 }} /></Card></div>}>
+    <ApprovalQueue
+      approvals={approvals.filter(approval => matchesQuery([approval.title, approval.workflow_title, approval.workflow_type, approval.sku, approval.requested_by], approvalQuery))}
+      totalApprovals={approvals.length}
+      approvalsLoading={approvalsLoading}
+      approvalBusy={approvalBusy}
+      approvalComments={approvalComments}
+      batchComment={batchComment}
+      approvalQuery={approvalQuery}
+      approvalSelection={approvalSelection}
+      guide={renderGuideCard('审批流', 'HITL', [
         { title: 'Agent 生成草案', desc: '选品结论、上新方案、内容合规或复盘建议先形成待审批项。' },
         { title: '人工查看 diff', desc: '对比字段变化、证据和限制，确认哪些内容值得进入下一步。' },
         { title: '通过或拒绝', desc: '审批写入工作流状态；不会自动发布，也不会自动修改规则。' },
       ])}
-    </div>
-    )
-  }
+      onQueryChange={setApprovalQuery}
+      onBatchCommentChange={setBatchComment}
+      onCommentChange={(id, value) => setApprovalComments(current => ({ ...current, [id]: value }))}
+      onSelectionChange={setApprovalSelection}
+      onRefresh={() => void loadApprovals('pending')}
+      onDecision={(approval, decision) => void handleApprovalDecision(approval, decision)}
+      onBatch={(decision, ids) => void handleBatchApproval(decision, ids)}
+      onOpenWorkflow={workflowId => void openWorkflowDetail(workflowId)}
+      onGoSelection={() => { setPage('selection'); setTab('result') }}
+      onGoListing={() => { setPage('listing'); setTab('result') }}
+    />
+    </Suspense>
+  )
 
   const renderReview = () => (
     <div className="wb-page-stack">
@@ -1967,17 +1937,10 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
     const approvalRows = management?.approvals ?? []
     const handoffRows = management?.handoffs ?? []
     const workflows = management?.workflows ?? []
-    const statuses = Array.from(new Set(workflows.map(item => item.status).filter(Boolean)))
     const approvalTerm = approvalQuery.trim().toLowerCase()
     const handoffTerm = handoffQuery.trim().toLowerCase()
     const matchedApprovals = approvalRows.filter(item => !approvalTerm || [item.title, item.workflow_title, item.sku, item.owner_role, item.workflow_type].some(value => String(value || '').toLowerCase().includes(approvalTerm)))
     const matchedHandoffs = handoffRows.filter(item => !handoffTerm || [item.selection?.title, item.selection?.sku, item.assignee, item.status, item.to_role].some(value => String(value || '').toLowerCase().includes(handoffTerm)))
-    const query = workflowQuery.trim().toLowerCase()
-    const filteredWorkflows = workflows.filter(item => {
-      if (workflowStatus !== 'all' && item.status !== workflowStatus) return false
-      if (!query) return true
-      return [item.title, item.sku, item.owner_role, item.id].some(value => String(value || '').toLowerCase().includes(query))
-    })
     const viewOptions = [
       { label: '总览', value: 'overview' },
       { label: '审批', value: 'approvals' },
@@ -2000,24 +1963,6 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
         {rows.length ? rows.map(item => <div className="wb-handoff-row" key={item.id}><div><b>{item.selection?.title || item.selection?.sku || '选品结论'}</b><small>SKU {item.selection?.sku || '—'} · {item.status} · 优先级 {item.priority} · 负责人 {item.assignee || '未分配'}</small></div><div className="wb-row-actions">{canReassign && item.status !== 'completed' && <><Select size="small" value={reassignTargets[item.id] || undefined} placeholder="改派给" style={{ width: 128 }} options={team.filter(member => member.role === item.to_role).map(member => ({ value: member.username, label: `${member.name} · ${member.username}` }))} onChange={value => setReassignTargets(current => ({ ...current, [item.id]: value }))} /><Button size="small" loading={reminderBusy === item.id} disabled={!reassignTargets[item.id]} onClick={() => void reassignHandoffTo(item.id)}>改派</Button></>}{canRemind && <Button size="small" loading={reminderBusy === item.id} onClick={() => void remindHandoff(item)}>催办上新</Button>}{canRemind && item.status === 'pending' && <Button size="small" loading={reminderBusy === item.id} onClick={() => void prioritizeHandoff(item)}>提优先级</Button>}</div></div>) : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无上新交接" />}
       </Card>
     }
-
-    const renderWorkflowTable = () => <Card className="ops-panel" size="small" title="工作流与报告" extra={<Tag>{filteredWorkflows.length} / {workflows.length} 条</Tag>}>
-      <div className="wb-workflow-filters">
-        <Input size="small" value={workflowQuery} onChange={event => setWorkflowQuery(event.target.value)} prefix={<AppIcon name="selection" size={15} />} placeholder="搜索标题、SKU、岗位或工作流 ID" allowClear />
-        <Select size="small" value={workflowStatus} onChange={setWorkflowStatus} options={[{ value: 'all', label: '全部状态' }, ...statuses.map(status => ({ value: status, label: status }))]} />
-      </div>
-      {filteredWorkflows.length ? <>
-        <div className="wb-table-wrap wb-workflow-table-wrap"><table className="wb-table"><thead><tr><th>工作流</th><th>类型</th><th>状态</th><th>SKU</th><th>岗位</th><th>报告</th><th>操作</th></tr></thead><tbody>{filteredWorkflows.slice(0, 50).map(item => <tr key={item.id}><td>{item.title}</td><td>{item.type}</td><td><Tag>{item.status}</Tag></td><td>{item.sku || '—'}</td><td>{item.owner_role || '—'}</td><td>{item.type === 'selection' && item.result.selection_session_id ? <a className="wb-report-link" href={`/api/sessions/${encodeURIComponent(item.result.selection_session_id)}/report.md`} target="_blank" rel="noreferrer">下载报告</a> : '—'}</td><td><Button size="small" onClick={() => void openWorkflowDetail(item.id)}>查看</Button></td></tr>)}</tbody></table></div>
-        <div className="wb-workflow-cards">{filteredWorkflows.slice(0, 50).map(item => <div className="wb-workflow-card" key={item.id}>
-          <div className="wb-workflow-card-head"><b>{item.title}</b><Tag>{item.status}</Tag></div>
-          <small>{item.type} · SKU {item.sku || '—'} · 岗位 {item.owner_role || '—'}</small>
-          <div className="wb-workflow-card-actions">
-            {item.type === 'selection' && item.result.selection_session_id ? <a className="wb-report-link" href={`/api/sessions/${encodeURIComponent(item.result.selection_session_id)}/report.md`} target="_blank" rel="noreferrer">下载报告</a> : <span className="wb-note">无报告</span>}
-            <Button size="small" onClick={() => void openWorkflowDetail(item.id)}>查看</Button>
-          </div>
-        </div>)}</div>
-      </> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="没有匹配的工作流" />}
-    </Card>
 
     return <div className="wb-page-stack">
       <Card className="ops-panel wb-management-head" size="small" title="管理总览" extra={<div className="wb-management-tools"><Segmented size="small" value={managementView} options={viewOptions} onChange={value => setManagementView(value as ManagementView)} /><Button size="small" loading={managementLoading} onClick={() => void loadManagement()}>刷新</Button></div>}>
@@ -2062,7 +2007,7 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
       </>}
       {managementView === 'approvals' && renderApprovalsCard()}
       {managementView === 'handoffs' && renderHandoffsCard()}
-      {managementView === 'workflows' && renderWorkflowTable()}
+      {managementView === 'workflows' && <Suspense fallback={<Card className="ops-panel" size="small"><Skeleton active paragraph={{ rows: 6 }} /></Card>}><ManagementWorkflowTable workflows={workflows} query={workflowQuery} status={workflowStatus} onQueryChange={setWorkflowQuery} onStatusChange={setWorkflowStatus} onOpen={workflowId => void openWorkflowDetail(workflowId)} /></Suspense>}
     </div>
   }
 
