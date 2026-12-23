@@ -7,6 +7,7 @@ import { runMarketComparison, type MarketComparisonResult } from './marketApi'
 import { fetchIndustryPacks, type IndustryPack } from './industryApi'
 import type { AuthUser } from './authApi'
 import SelectionCharts from './charts'
+import ThemeSwatches from './ThemeSwatches'
 import { acceptHandoff, ackReminder, createReminder, fetchHandoffs, fetchManagementOverview, fetchMyReminders, fetchTeam, reassignHandoff, runEscalation, sendManagementChat, setHandoffPriority, type Handoff, type ManagementOverview, type Reminder, type TeamMember } from './managementApi'
 import { confirmSelection, controlWorkflow, decideApproval, decideApprovalBatch, fetchApprovals, fetchWorkflow, fetchWorkflows, importSelectionWorkflow, runPostLaunchReview, type ApprovalItem, type ReviewResult, type WorkflowRecord, type WorkflowSummary } from './workflowApi'
 
@@ -1216,6 +1217,15 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
 
   const activeThread = threads.find(thread => thread.id === activeThreadId) ?? null
   const isConversationPage = isDomainPage(page)
+  const currentProduct = (() => {
+    if (listingResult) return { name: listingResult.product_name || listingResult.sku || '', sku: listingResult.sku || '' }
+    const rows = Array.isArray(selectionResult?.report?.conclusions) ? selectionResult.report.conclusions as Record<string, any>[] : []
+    const row = rows.find(item => item.verdict === 'recommend') ?? rows[0]
+    if (!row) return null
+    const name = String(row.product_name || row.sku || '').trim()
+    const sku = String(row.sku || '').trim()
+    return name || sku ? { name: name || sku, sku } : null
+  })()
   const showTabs = page === 'selection' || page === 'listing'
   const visibleTabItems = (user.role === 'operator' || user.role === 'listing')
     ? tabItems.filter(item => item.id === 'chat' || item.id === 'result')
@@ -1602,8 +1612,10 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
 
   const renderWorkspace = () => (
     <div className="wb-page-stack">
-      <Card className="ops-panel" size="small" title="当前商品" extra={<Tag>SKU-A</Tag>}>
-        <p className="ops-muted">材料、任务与本机运行记录默认关联该演示商品；后续可扩展多 SKU 工作区。</p>
+      <Card className="ops-panel" size="small" title="当前商品" extra={<Tag>{currentProduct ? currentProduct.sku : '未添加'}</Tag>}>
+        {currentProduct
+          ? <p className="ops-muted">当前商品来自最近一次选品/上新结果：{currentProduct.name}（{currentProduct.sku}）。</p>
+          : <p className="ops-muted">还没有当前商品。运行选品分析后会自动关联结论中的商品，不会使用行业包示例商品冒充。</p>}
         <div className="wb-workspace-summary">
           <div><small>材料</small><strong>{materials.length}</strong></div>
           <div><small>待处理任务</small><strong>{tasks.filter(task => task.status === '待处理').length}</strong></div>
@@ -1967,11 +1979,13 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
             </button>
           })}
         </div>
-        <div className="wb-section-label">当前商品</div>
-        <button type="button" className="wb-workspace-entry" onClick={() => openPage('workspace')}>
-          <span className="wb-product-art">{activePack?.short_name ?? 'SKU'}</span>
-          <div><b>{activePack?.demo_product?.name ?? 'SKU-A'}</b><small>{(activePack?.demo_product?.sku ?? 'SKU-A')} · {materials.length} 份材料 · {tasks.filter(task => task.status === '待处理').length} 项待办</small></div>
-        </button>
+        {currentProduct && <>
+          <div className="wb-section-label">当前商品</div>
+          <button type="button" className="wb-workspace-entry" onClick={() => openPage('workspace')}>
+            <span className="wb-product-art">{currentProduct.sku?.slice(0, 2) || '品'}</span>
+            <div><b>{currentProduct.name}</b><small>{currentProduct.sku} · {materials.length} 份材料 · {tasks.filter(task => task.status === '待处理').length} 项待办</small></div>
+          </button>
+        </>}
         <div className="wb-section-label">历史对话 <span>{threads.length}</span></div>
         <div className="wb-history">
           {threads.length ? threads.slice().sort((a, b) => b.updatedAt - a.updatedAt).map((thread, index) => <div key={thread.id} className={`ops-agent-nav-wrap ${thread.id === activeThreadId ? 'active' : ''}`}>
@@ -1983,6 +1997,7 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
             <button className="ops-history-delete" title="删除历史对话" aria-label={`删除${thread.title}`} onClick={() => deleteConversation(thread.id)}>×</button>
           </div>) : <div className="wb-history-empty">暂无历史任务</div>}
         </div>
+        <div className="wb-theme-picker"><span>页面配色</span><ThemeSwatches /></div>
         <div className="wb-user-card"><div><b>{user.name}</b><small>{user.role_label}</small></div><Button size="small" onClick={() => void onLogout()}>退出</Button></div>
       </aside>
       {sidebarOpen && <button type="button" className="wb-sidebar-overlay" aria-label="关闭导航菜单" onClick={() => setSidebarOpen(false)} />}

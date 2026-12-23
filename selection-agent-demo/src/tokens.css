@@ -69,6 +69,47 @@
   --surface-muted: #0c1824;
   --page-bg: #0e1b29;
 
+  /* ---------- 可切换页面主题（默认品牌蓝） ---------- */
+  --ops-glow-a: rgba(65, 105, 185, 0.12);
+  --ops-glow-b: rgba(47, 107, 255, 0.045);
+  --sidebar-glow-a: rgba(47, 107, 255, 0.11);
+  --sidebar-glow-b: rgba(79, 127, 150, 0.035);
+  --sidebar-from: #060b10;
+  --sidebar-mid: #0a121b;
+  --sidebar-to: #05090e;
+  --topbar-bg: rgba(16, 30, 46, 0.92);
+  --tabs-bg: rgba(13, 25, 39, 0.72);
+  --chip-pack-bg: rgba(47, 107, 255, 0.18);
+  --chip-pack-border: rgba(93, 135, 235, 0.26);
+  --status-bg: #0d1927;
+  --chat-bg: #132335;
+  --chat-head-from: rgba(21, 39, 57, 0.88);
+  --chat-head-to: rgba(17, 32, 48, 0.42);
+  --chat-history-from: #112132;
+  --chat-history-to: #0e1b29;
+  --chat-message: #182b3e;
+  --chat-user: #20364e;
+  --composer-bg: #0f1d2c;
+  --input-bg: #0b1724;
+  --example-bg: #142437;
+  --hero-from: #0d1a27;
+  --hero-mid: #122235;
+  --hero-to: #182d42;
+  --hero-glow-a: rgba(70, 105, 170, 0.22);
+  --hero-glow-b: rgba(76, 108, 120, 0.08);
+  --home-from: #0d1a27;
+  --home-mid: #122438;
+  --home-to: #1a3048;
+  --home-glow-a: rgba(76, 118, 195, 0.24);
+  --home-glow-b: rgba(76, 108, 120, 0.10);
+  --metric-from: #122233;
+  --metric-to: #0f1d2b;
+  --workspace-latest: #13263c;
+  --detail-bg: #112030;
+  --auth-card-bg: rgba(21, 38, 56, 0.96);
+  --auth-glow-a: rgba(64, 105, 190, 0.18);
+  --auth-glow-b: rgba(47, 107, 255, 0.08);
+
   /* ---------- 侧栏与顶栏 ---------- */
   --sidebar-bg: #070c12;
   --sidebar-surface: #0d141c;

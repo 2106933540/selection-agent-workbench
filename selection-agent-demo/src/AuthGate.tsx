@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Button, Input, message } from 'antd'
 import App from './App'
+import ThemeSwatches from './ThemeSwatches'
 import { fetchAuthConfig, fetchDemoAccounts, fetchMe, login, logout, type AuthConfig, type AuthUser, type DemoAccount } from './authApi'
 
 export default function AuthGate() {
@@ -98,6 +99,7 @@ export default function AuthGate() {
             </button>)}
           </div>
         </div>}
+        <div className="auth-theme"><span>页面配色</span><ThemeSwatches /></div>
       </div>
     </div>
   )
