@@ -1,11 +1,13 @@
 # Agent 运行流程
 
-项目有两条并行的 Agent 链路：
+当前对外 Agent 链路：
 
 | 链路 | 端点 | 用途 | 编排方式 |
 | --- | --- | --- | --- |
 | 主链路 | `/api/run` | 资料包 → 选品报告 + 待办 | `agent/loop.py` 手写 ReAct 循环，LLM 自主规划 |
-| 聊天链路 | `/api/chat/stream` | 多轮口语问答 | `chat/nodes.py` 固定节点图 + LLM 理解/表达 |
+| 工作台对话 | `/api/ops/agent/chat` | 运营问答与工作区上下文 | `ops.py` 统一对话入口 |
+
+旧聊天图和 `/api/chat/stream` 已移除；仅保留 `workbench_helpers.py` 中的建议生成和参数重算分叉函数，供当前 `/api/run` 使用。
 
 ## 1. ReAct 主循环（/api/run）
 
@@ -27,28 +29,9 @@ for step in range(MAX_AGENT_STEPS):
 
 **首轮会额外注入已选文件清单**：`SYSTEM_PROMPT` 是静态的，不含本次勾选了哪些文件；不显式告知模型就只能猜文件名。追问轮不注入（`artifacts.materials` 已就绪，再解析一遍既浪费轮次，文件名混进用户消息还会污染追问意图）。
 
-## 2. 聊天链路（/api/chat/stream）
+## 2. 旧聊天链路已移除
 
-实现位置：[backend/app/chat/nodes.py](../backend/app/chat/nodes.py)
-
-```
-router_node ──► slot_fill_node ──► extract_node ──► finance_node
-                     │                                    │
-                     │（缺槽：追问后结束）                    ▼
-                     │                              risk_node ──► rag_policy_node ──► compose_node
-                     └──► chitchat：LLM 直接回复
-```
-
-| 节点 | 做什么 | LLM 介入 |
-| --- | --- | --- |
-| `slot_fill_node` | 合并本轮与 thread 记忆的槽位；换品时清掉旧价格/成本/退货率 | `understand_message` 抽意图 + 品类 + 数值 |
-| `extract_node` | 生成 SKU 画像 | 否 |
-| `finance_node` | 毛利率 / 净利 / 盈亏平衡 | 否，代码算 |
-| `risk_node` | 五类风险规则 | 否 |
-| `rag_policy_node` | 检索选品 SOP 依据 | 否 |
-| `compose_node` | 输出答复 | `compose_answer` 把代码算好的事实写成人话，数字必须逐字引用 |
-
-`understand_message` 与 `compose_answer` 都会在工具事件里标注 `source=llm|rules`，前端能看到这一步到底走的哪条路。模型超时、返回非法值或没调工具时自动降级回规则实现。
+原 `/api/chat/stream` 固定节点图已删除，避免与新工作台对话双轨并存。当前 `/api/ops/agent/chat` 负责统一运营对话，`/api/run` 负责选品分析；仅保留建议生成和参数重算辅助函数。
 
 ## 3. state 结构
 

@@ -2,7 +2,7 @@
 
 共 6 个自定义 Skill，全部可独立单测（[backend/tests](../backend/tests)）。每个 Skill 用 JSON Schema 声明入参，由 [registry.py](../backend/app/agent/registry.py) 暴露给 LLM 做工具规划；所有 Skill 返回统一的 `SkillResult` 信封。
 
-> 这 6 个 Skill 服务于 `/api/run` 的 ReAct 主循环。聊天链路（`/api/chat/stream`）另有一套轻量工具：`understand_message`（LLM 理解）、`normalize_slots`、`extract_product_profile`、`calculate_finance`、`assess_risk_rules`、`rag_search_policy`、`compose_answer`（LLM 表达），实现见 [chat/nodes.py](../backend/app/chat/nodes.py)。
+> 这 6 个 Skill 服务于 `/api/run` 的 ReAct 主循环。旧聊天节点和 `/api/chat/stream` 已移除；当前工作台对话由 `/api/ops/agent/chat` 提供。
 
 ## 统一契约
 

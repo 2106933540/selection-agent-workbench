@@ -22,8 +22,7 @@ from app import escalation, industry
 from app.auth import get_current_user, organization_ids, require_permission, validate_auth_settings
 from app.auth_router import router as auth_router
 from app.agent.loop import AgentRunner
-from app.chat.nodes import build_agent_suggestions, fork_state_for_recalc
-from app.chat.router import router as chat_router
+from app.workbench_helpers import build_agent_suggestions, fork_state_for_recalc
 from app.config import SAMPLE_DIR, settings
 from app.org_scope import organization
 from app.datasource.database import DatabaseSource
@@ -89,9 +88,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# 第一阶段聊天编排：/api/chat/stream，与 /api/run 并行存在
 app.include_router(auth_router)
-app.include_router(chat_router)
 app.include_router(ops_router)
 app.include_router(listing_router)
 app.include_router(workflows_router)

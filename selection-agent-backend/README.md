@@ -1,6 +1,6 @@
 # 多行业商品运营 Agent 后端
 
-面向电商商品 / 运营 / 采购团队的**多行业选品与上新 Agent Demo**（内置服装、美妆个护、3C 数码、通用行业包）：接收零散的竞品商品卡、评论摘录、价格表、供应商报价、退货原因和类目趋势笔记，自主规划资料解析 → 信息提取 → 财务测算 → 风险识别 → RAG 循证 → 结构化选品报告与待办，并支持豆包式多轮问答与口语化知识检索。当前仓库还提供 `/api/ops/*` 本机运营工作区 API，以及 Listing Planner → Content Creator → Compliance Reviewer 的上新工作流，供前端材料清单、共享任务、客服归因、运行记录和上新方案使用。
+面向电商商品 / 运营 / 采购团队的**多行业选品与上新 Agent Demo**（内置服装、美妆个护、3C 数码、通用行业包）：接收零散的竞品商品卡、评论摘录、价格表、供应商报价、退货原因和类目趋势笔记，自主规划资料解析 → 信息提取 → 财务测算 → 风险识别 → RAG 循证 → 结构化选品报告与待办，并支持统一工作台多轮对话与口语化知识检索。当前仓库还提供 `/api/ops/*` 本机运营工作区 API，以及 Listing Planner → Content Creator → Compliance Reviewer 的上新工作流，供前端材料清单、共享任务、客服归因、运行记录和上新方案使用。
 
 > 业务定位：把复杂的电商选品决策工作流，转化为智能体的**声明式配置**（[scenario.json](backend/app/scenario.json)）+ 可独立测试的 Skill，而不是一段长提示词。
 
@@ -22,8 +22,7 @@
 | 自主规划调用顺序 | LLM 按资料完整度自行决定：先提取 → 财务/风险；缺成本先出待补充清单。Mock 模式用脚本化规划器兜底 |
 | 入口四路由 | [router.py](backend/app/router.py)：知识问答走 Retrieval；业务请求走 Tool；混合请求先 Tool 再 Retrieval；寒暄直接回复。**路由与闲聊回复由 LLM 判定**，规则仅在未配置模型时兜底 |
 | 基础容错 | Pydantic 入参校验、JSON 解析失败错误回灌、连续失败转人工复核、步数熔断兜底 |
-| 豆包式问答 + RAG 口语化检索 | React 中置对话页 + 左侧历史对话 + 对话内工作台；`search_knowledge` 支持「这个裙子会不会压货」等问法 |
-| 聊天链路 LLM 理解与表达 | [chat/nodes.py](backend/app/chat/nodes.py)：`understand_message` 抽取意图/品类/价格/成本/退货率/差评词（开放品类、中文数字、闲聊都能识别），`compose_answer` 把代码算出的事实组织成人话；数字仍由代码计算 |
+| 多轮运营对话 + 知识检索 | React 中置对话页 + 左侧历史对话 + 对话内工作台；`search_knowledge` 支持「这个裙子会不会压货」等问法 |
 | 上新工作流 | Listing Planner → Content Creator → Compliance Reviewer，生成检查清单、任务草案、内容草案、合规预审；支持同步与 SSE handoff |
 | 统一工作流与审批 | SQLite `workflows.sqlite3` 存储 Workflow / Step / Event / Artifact / Evidence / Approval；支持审批队列、审批 diff、状态机和步骤回放 |
 | 上线复盘 | Review Analyst 对比上新基线与实际销量/退货率/评分，生成复盘发现、规则建议和审批项 |
@@ -37,7 +36,7 @@
 | 角色登录与权限 | 同一后端、HttpOnly Cookie 会话、角色/动作权限；运营/上新/主决策/管理员四类工作台；默认演示账号仅用于本地 |
 | 选品到上新交接 | 主决策审批选品后自动生成 handoff 任务；上新岗接手并生成上新工作流；运营不执行上架 |
 | 主决策管理 | 全局工作流/报告/审批查看、催办提醒、任务优先级、只读管理 Agent 对话 |
-| 测试与评测 | 161 个 pytest（含角色登录、权限、交接、催办、审批、市场、用量等）+ 18 条评测集 |
+| 测试与评测 | 143 个 pytest（含角色登录、权限、交接、催办、审批、市场、用量等）+ 18 条评测集 |
 
 ---
 
@@ -113,7 +112,7 @@ DB_ROW_LIMIT=5000
 2. **客服样本**：导入 CSV，在预览中映射文本列和可选 ID 列，浏览器端做常见敏感信息脱敏；保存后运行关键词主题归因，查看主题、证据并加入任务；
 3. **领域对话**：选择选品分析、商品上新、客服问题归因或通用运营问答，结合当前资料向 `/api/ops/agent/chat` 提问；
 4. **运行记录**：每次对话或主题归因完成后写入本机工作区，页面显示最近记录；
-5. **选品 Agent 流水线**：`POST /api/run`、`POST /api/analyze` 与 `POST /api/chat/stream` 提供完整确定性链路、SSE trace、报告下载和会话回放；当前前端已接入 `/api/run`。
+5. **选品 Agent 流水线**：`POST /api/run` 与 `POST /api/analyze` 提供完整确定性链路、SSE trace、报告下载和会话回放；当前前端接入 `/api/run`。
 6. **上新工作流**：`POST /api/ops/listing/workflow` 串联 Listing Planner、Content Creator、Compliance Reviewer，返回检查清单、任务草案、内容草案、合规预审和步骤 trace；结果保存在 `runs/listing/`，可用 `GET /api/ops/listing/workflows/{id}` 回放。
 
 > 当前前端已通过统一工作台的“结果 / 证据 / 运行”标签接入选品流水线，并接入上新工作流；旧版独立三栏结果/开发者面板未恢复。
@@ -122,7 +121,7 @@ DB_ROW_LIMIT=5000
 
 ```bash
 cd backend
-python -m pytest tests -q          # 161 个单元/集成测试（固定 mock 模式，不调真实 API）
+python -m pytest tests -q          # 143 个单元/集成测试（固定 mock 模式，不调真实 API）
 python -m tests.eval.run_eval      # 18 条迷你评测集，输出 runs/eval/eval_report.json
 python -m app.scripts.export_handoff --run-json runs/<session>.json --out runs/handoff
 ```
@@ -146,7 +145,7 @@ demo/
 │   │   ├── app/
 │   │   │   ├── scenario.json     # 声明式业务场景（资料类型 / 技能 / 财务假设 / 待办模板）
 │   │   │   ├── router.py         # 入口四路由：Retrieval / Tool / Hybrid / Chitchat（LLM 判定 + 规则兜底）
-│   │   │   ├── main.py           # FastAPI：选品流水线、SSE、RAG、报告下载
+│   │   │   ├── main.py           # FastAPI：选品流水线、SSE、报告下载
 │   │   │   ├── ops.py            # /api/ops/* 本机运营工作区与领域对话
 │   │   │   ├── agent/            # 手写 ReAct 循环（state/registry/loop/prompts）
 │   │   │   ├── chat/             # 聊天编排：LLM 理解层 + 表达层 + thread 记忆
@@ -203,8 +202,6 @@ demo/
 | `agent/loop.py` 主循环 | ReAct 规划：每轮自己决定调哪个 Skill、传什么参数；读工具报错自行改参重试；最后自己写最终答复 | Mock 规划器脚本化兜底 |
 | `router.py` 入口路由 | 判定 retrieval / tool / hybrid / chitchat，闲聊回复由模型生成 | 正则规则兜底 |
 | `skills/parse_materials.py`（`source=inline`） | 把混排的粘贴正文抽取成 `MaterialDigest`（竞品卡 + CSV + 群聊噪声） | 返回 `dependency_missing`，不阻断 |
-| `chat/nodes.py` → `understand_message` | 聊天理解：意图、开放品类、中文数字、价格/成本/退货率/差评词 | 规则抽取兜底 |
-| `chat/nodes.py` → `compose_answer` | 聊天表达：把代码算好的事实写成人话 | 模板拼接兜底 |
 | `ops.py` → `agent_chat` | 运营工作区领域对话，只依据用户提供的资料回答 | 明确要求真实模型，未配置时返回错误 |
 | `listing.py` → `_llm_content` | 基于选品事实生成上新标题、卖点、属性、主图/详情 brief 与待核验 claims | Mock/未配置/调用失败时使用规则草案 |
 
@@ -328,7 +325,7 @@ demo/
 - 复盘：评分/退货率/销量阈值；
 - 工作流：`AgentState.pack_id`、审批和工作流上下文保存 `pack_id`。
 
-工作台左上角选择行业包；切换时会清空当前选品/上新/市场展示和材料上下文。旧 `/api/chat/stream` 仍保留历史测试和服装知识库，当前主工作台选品使用 `/api/run` 的行业包链路。
+工作台左上角选择行业包；切换时会清空当前选品/上新/市场展示和材料上下文。旧 `/api/chat/stream` 入口已移除；当前主工作台统一使用 `/api/ops/agent/chat` 与 `/api/run`。
 
 新增行业只需复制 `generic` 包并修改配置/样例/知识库，不改 Agent 主循环和审批存储。详见 [docs/INDUSTRY_PACKS.md](docs/INDUSTRY_PACKS.md)。
 

@@ -25,7 +25,7 @@
 - **我的任务**：材料、待办、最近运行和已保存结果集中展示；旧的独立“运行记录”页面已下线。
 - **Agent 运行记录**：选品/上新/客服对话完成或客服主题归因完成后写入本机运行历史，工作区显示最近记录。
 - **共享引用**：材料、任务和运行记录默认关联演示商品/SKU-A；工作区返回统一的材料来源索引。
-- **选品 Agent 流水线**：资料解析、产品信息提取、财务测算、风险识别、知识检索、报告/待办生成和 SSE 会话回放通过 `/api/run` 提供；旧 `/api/chat/stream` 作为兼容 API 保留并由测试覆盖。
+- **选品 Agent 流水线**：资料解析、产品信息提取、财务测算、风险识别、知识检索、报告/待办生成和 SSE 会话回放通过 `/api/run` 提供；旧聊天 SSE 入口已移除，统一使用工作台对话和 `/api/run`。
 
 ## 架构
 
@@ -41,7 +41,7 @@ FastAPI 本机运营工作区 API
   ├─ 统一 Workflow / Step / Event / Artifact / Evidence / Approval（同一 SQLite）
   ├─ 上新多 Agent 工作流（同步 + SSE handoff + 暂停/接管控制）
   ├─ 外部连接器：发布网关 / 客服 feed / 竞品 feed（默认关闭）
-  ├─ 选品 Agent 流水线（/api/run、/api/chat/stream）
+  ├─ 选品 Agent 流水线（/api/run）
   ├─ 资料解析、财务测算、风险规则、报告
   ├─ SQLite 合成演示库（只读数据源）
   └─ DeepSeek / Mock 模型配置
@@ -124,7 +124,7 @@ python -m compileall -q app
 python -m pytest -q
 ```
 
-后端测试固定使用 Mock 模式；当前共 161 个测试。合成样本在 `selection-agent-backend/backend/app/data/samples`，缺失样本会导致选品流水线测试失败。
+后端测试固定使用 Mock 模式；当前共 143 个测试。合成样本在 `selection-agent-backend/backend/app/data/samples`，缺失样本会导致选品流水线测试失败。
 
 ## 主要接口
 
@@ -168,7 +168,6 @@ python -m pytest -q
 | `POST /api/integrations/customer/sync` | 同步外部客服数据 feed |
 | `POST /api/integrations/competitor/sync` | 同步外部竞品 feed |
 | `GET /api/integrations/competitor` | 竞品快照 |
-| `POST /api/chat/stream` | 选品聊天编排（SSE） |
 | `GET /api/industry/packs` | 行业包列表 |
 | `GET /api/health` | 健康检查与当前模型/SQLite 状态 |
 
