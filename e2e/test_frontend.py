@@ -443,3 +443,87 @@ def test_case_workbench_role_queue_detail_and_confirm_action(page: Page) -> None
     page.get_by_role("button", name="确认选品结论", exact=True).click()
     expect(page.get_by_text("已确认选品结论，案件进入主决策审批", exact=False)).to_be_visible(timeout=20_000)
     assert confirm_urls, "确认选品结论应调用现有 workflow 确认接口"
+
+def test_case_inline_rejection_requires_reason_and_updates_case(page: Page) -> None:
+    summary = {**_case_summary(), "stage": "待主决策审批", "stage_key": "manager_selection", "next_role": "manager", "next_role_label": "主决策", "next_action": "审批选品结论", "action_type": "open_approvals", "my_action": True, "pending_approval_count": 1}
+    approval = {"id": "apr_case_1", "workflow_id": "selection_case_1", "title": "审批选品结论 · SKU-A", "status": "pending", "requested_by": "运营-小张", "created_at": "2026-12-24T16:30:00+00:00", "diff": {"kind": "new", "items": [{"field": "预估毛利率", "before": None, "after": "34.0%"}, {"field": "风险项", "before": None, "after": 2}]}}
+    detail = {**summary, "handoff": None, "handoffs": [], "approvals": [approval], "timeline": [{"at": "2026-12-24T16:00:00+00:00", "kind": "workflow", "title": "创建 选品分析 · SKU-A", "by": "运营-小张"}], "evidence": [], "workflows": [{"id": "selection_case_1", "type": "selection", "title": "选品分析 · SKU-A", "status": "pending_approval", "current_step": "", "sku": "SKU-A", "created_at": "2026-12-24T16:00:00+00:00", "updated_at": "2026-12-24T16:30:00+00:00"}]}
+    state = {"summary": summary, "detail": detail}
+    bodies = []
+
+    def cases(route):
+        payload = state["summary"]
+        route.fulfill(status=200, content_type="application/json", body=json.dumps({"cases": [payload], "summary": {"mine": 1 if payload["status"] == "open" else 0, "overdue": 0, "open": 1 if payload["status"] == "open" else 0, "completed": 0, "total": 1}, "role": "manager", "scope": "all" if "scope=all" in route.request.url else "mine"}, ensure_ascii=False))
+
+    def get_detail(route):
+        route.fulfill(status=200, content_type="application/json", body=json.dumps(state["detail"], ensure_ascii=False))
+
+    def decide(route):
+        body = json.loads(route.request.post_data or "{}")
+        bodies.append(body)
+        assert body["decision"] == "rejected"
+        reason = body["comment"]
+        state["detail"]["approvals"][0].update(status="rejected", comment=reason, decided_by="主决策-王总")
+        changes = {"status": "rejected", "stage": "选品结论被驳回", "next_role": "operator", "next_role_label": "运营", "next_action": "查看驳回原因", "action_type": "open_workflow", "my_action": False, "pending_approval_count": 0}
+        state["summary"].update(changes)
+        state["detail"].update(changes)
+        route.fulfill(status=200, content_type="application/json", body=json.dumps({"approval": state["detail"]["approvals"][0], "workflow": {"id": "selection_case_1", "status": "rejected"}}, ensure_ascii=False))
+
+    page.route("**/api/cases?scope=*", cases)
+    page.route("**/api/cases/selection_case_1", get_detail)
+    page.route("**/api/workflows/approvals/apr_case_1/decision", decide)
+    sign_in(page, "主决策-王总")
+    expect(page.locator(".case-table tbody tr")).to_have_count(1, timeout=20_000)
+    page.locator(".case-table tbody tr").click()
+    expect(page.locator("#case-approval-panel")).to_be_visible()
+    expect(page.locator("#case-approval-panel")).to_contain_text("预估毛利率")
+    expect(page.locator("#case-approval-panel")).to_contain_text("34.0%")
+    page.locator("#case-approval-panel").get_by_role("button", name=re.compile(r"驳\s*回")).click()
+    expect(page.locator(".ant-modal-title")).to_contain_text("驳回审批项")
+    page.get_by_role("button", name="确认驳回", exact=True).click()
+    expect(page.get_by_text("驳回必须填写原因", exact=True)).to_be_visible(timeout=20_000)
+    assert not bodies, "没有驳回原因时不能提交审批接口"
+    reason = "毛利假设过于乐观，请补齐退货数据后重新提交"
+    page.locator("#case-decision-comment").fill(reason)
+    page.get_by_role("button", name="确认驳回", exact=True).click()
+    expect(page.get_by_text("已驳回，原因已记录", exact=False)).to_be_visible(timeout=20_000)
+    expect(page.locator("#case-approval-panel")).to_have_count(0)
+    expect(page.locator(".case-approval-comment")).to_contain_text(reason)
+    expect(page.get_by_text("选品结论被驳回", exact=False).first).to_be_visible()
+    assert bodies and bodies[-1]["comment"] == reason
+
+def test_case_inline_approval_uses_existing_decision_endpoint(page: Page) -> None:
+    summary = {**_case_summary(), "stage": "待主决策审批", "stage_key": "manager_selection", "next_role": "manager", "next_role_label": "主决策", "next_action": "审批选品结论", "action_type": "open_approvals", "my_action": True, "pending_approval_count": 1}
+    approval = {"id": "apr_case_2", "workflow_id": "selection_case_1", "title": "审批选品结论 · SKU-A", "status": "pending", "requested_by": "运营-小张", "created_at": "2026-12-24T16:30:00+00:00", "diff": {"kind": "new", "items": [{"field": "预估毛利率", "before": None, "after": "34.0%"}]}}
+    detail = {**summary, "handoff": None, "handoffs": [], "approvals": [approval], "timeline": [], "evidence": [], "workflows": []}
+    state = {"summary": summary, "detail": detail}
+    bodies = []
+
+    def cases(route):
+        route.fulfill(status=200, content_type="application/json", body=json.dumps({"cases": [state["summary"]], "summary": {"mine": 1 if state["summary"]["status"] == "open" else 0, "overdue": 0, "open": 1, "completed": 0, "total": 1}, "role": "manager", "scope": "mine"}, ensure_ascii=False))
+
+    def decide(route):
+        body = json.loads(route.request.post_data or "{}")
+        bodies.append(body)
+        state["detail"]["approvals"][0].update(status="approved", comment=body.get("comment", ""), decided_by="主决策-王总")
+        changes = {"stage": "待上新接手", "stage_key": "listing_handoff", "next_role": "listing", "next_role_label": "上新", "next_action": "接手上新案件", "action_type": "accept_handoff", "my_action": False, "pending_approval_count": 0}
+        state["summary"].update(changes)
+        state["detail"].update(changes)
+        route.fulfill(status=200, content_type="application/json", body=json.dumps({"approval": state["detail"]["approvals"][0], "workflow": {"id": "selection_case_1", "status": "approved"}}, ensure_ascii=False))
+
+    page.route("**/api/cases?scope=*", cases)
+    page.route("**/api/cases/selection_case_1", lambda route: route.fulfill(status=200, content_type="application/json", body=json.dumps(state["detail"], ensure_ascii=False)))
+    page.route("**/api/workflows/approvals/apr_case_2/decision", decide)
+    sign_in(page, "主决策-王总")
+    expect(page.locator(".case-table tbody tr")).to_have_count(1, timeout=20_000)
+    page.locator(".case-table tbody tr").click()
+    page.locator("#case-approval-panel").get_by_role("button", name=re.compile(r"批\s*准")).click()
+    expect(page.locator(".ant-modal-title")).to_contain_text("批准审批项")
+    note = "同意，按小单试销执行"
+    page.locator("#case-decision-comment").fill(note)
+    page.get_by_role("button", name="确认批准", exact=True).click()
+    expect(page.get_by_text("已批准，案件状态已更新", exact=False)).to_be_visible(timeout=20_000)
+    expect(page.locator("#case-approval-panel")).to_have_count(0)
+    expect(page.locator(".case-approval-comment")).to_contain_text(note)
+    expect(page.get_by_text("待上新接手", exact=False).first).to_be_visible()
+    assert bodies and bodies[-1]["decision"] == "approved" and bodies[-1]["comment"] == note

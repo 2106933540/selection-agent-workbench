@@ -222,6 +222,15 @@ def create_approval(
     return approval_id
 
 
+def update_approval_diff(approval_id: str, diff: dict[str, Any]) -> None:
+    """Backfill display-only approval differences without changing status/audit."""
+    with _connect() as conn:
+        row = conn.execute("SELECT id FROM approvals WHERE id=?", (approval_id,)).fetchone()
+        if not row:
+            raise KeyError(approval_id)
+        conn.execute("UPDATE approvals SET diff_json=? WHERE id=?", (_json(diff), approval_id))
+
+
 def list_approvals(status: str | None = None) -> list[dict[str, Any]]:
     query = """SELECT a.*, w.type AS workflow_type, w.sku, w.channel, w.title AS workflow_title,
                       w.owner_role, w.created_by, w.context_json

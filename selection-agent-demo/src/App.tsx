@@ -1200,6 +1200,7 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
     }
   }
   const handleApprovalDecision = async (approval: ApprovalItem, decision: 'approved' | 'rejected') => {
+    if (decision === 'rejected' && !(approvalComments[approval.id] ?? '').trim()) { message.warning('驳回必须填写原因'); return }
     setApprovalBusy(true)
     try {
       const decided = await decideApproval(approval.id, decision, approvalComments[approval.id] ?? '')
@@ -1224,6 +1225,7 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
   }
   const handleBatchApproval = async (decision: 'approved' | 'rejected', ids: string[]) => {
     if (!ids.length) return
+    if (decision === 'rejected' && !batchComment.trim()) { message.warning('批量驳回必须填写原因'); return }
     setApprovalBusy(true)
     try {
       const result = await decideApprovalBatch(ids, decision, batchComment)

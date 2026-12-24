@@ -342,7 +342,9 @@ def get_case(case_id: str, user: dict[str, Any]) -> dict[str, Any] | None:
         for approval in item.get("approvals") or []:
             timeline.append({"at": approval.get("created_at"), "kind": "approval_requested", "title": f"发起审批：{approval.get('title')}", "by": approval.get("requested_by") or ""})
             if approval.get("status") in {"approved", "rejected"}:
-                timeline.append({"at": approval.get("decided_at"), "kind": "approval_decided", "title": f"{'批准' if approval.get('status') == 'approved' else '驳回'}：{approval.get('title')}", "by": approval.get("decided_by") or ""})
+                decision_label = "批准" if approval.get("status") == "approved" else "驳回"
+                reason = str(approval.get("comment") or "").strip()
+                timeline.append({"at": approval.get("decided_at"), "kind": "approval_decided", "title": f"{decision_label}：{approval.get('title')}" + (f" · {reason}" if reason else ""), "by": approval.get("decided_by") or ""})
     for hand in handoffs:
         timeline.append({"at": hand.get("created_at"), "kind": "handoff", "title": "创建上新交接", "by": hand.get("created_by") or ""})
         if hand.get("accepted_at"):

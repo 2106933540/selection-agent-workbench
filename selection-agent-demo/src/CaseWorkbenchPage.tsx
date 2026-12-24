@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Button, Card, Drawer, Empty, Segmented, Skeleton, Tag, message } from 'antd'
+import { Button, Card, Drawer, Empty, Input, Modal, Segmented, Skeleton, Tag, message } from 'antd'
 import type { AuthUser } from './authApi'
 import type { Page } from './appConfig'
 import { fetchCase, fetchCases, type CaseDetail, type CaseSummary } from './caseApi'
-import { confirmSelection } from './workflowApi'
+import { confirmSelection, decideApproval } from './workflowApi'
 import AppIcon from './icons'
 import './case.css'
 
@@ -37,6 +37,26 @@ function pct(value: number | null | undefined): string {
   return typeof value === 'number' ? `${(value * 100).toFixed(1)}%` : '—'
 }
 
+function diffValue(value: unknown): string {
+  if (value === null || value === undefined) return '—'
+  if (typeof value === 'string') return value || '—'
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value)
+  return JSON.stringify(value)
+}
+
+function ApprovalDiff({ approval }: { approval: Record<string, any> }) {
+  const diff = approval.diff || {}
+  const items = Array.isArray(diff.items) ? diff.items : []
+  const kind = diff.kind === 'update' ? '重新生成' : diff.kind === 'review' ? '上线复盘' : diff.kind === 'new' ? '首次生成' : ''
+  return <div className="case-approval-diff">
+    {kind && <Tag>{kind}</Tag>}
+    {items.length ? items.map((item: Record<string, any>, index: number) => <div className="wb-diff-item" key={`${approval.id}-${index}`}>
+      <b>{item.field}</b>
+      <span><span className="wb-diff-before">{diffValue(item.before)}</span><span className="wb-diff-arrow">→</span><span>{diffValue(item.after)}</span></span>
+    </div>) : <p className="wb-note">该审批项没有字段差异，请结合证据和关联工作流判断。</p>}
+  </div>
+}
+
 export default function CaseWorkbenchPage({ user, onNavigate, onOpenWorkflow, onStartListing }: Props) {
   const [cases, setCases] = useState<CaseSummary[]>([])
   const [summary, setSummary] = useState({ mine: 0, overdue: 0, open: 0, completed: 0, total: 0 })
@@ -47,6 +67,11 @@ export default function CaseWorkbenchPage({ user, onNavigate, onOpenWorkflow, on
   const [detail, setDetail] = useState<CaseDetail | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
   const [actionBusy, setActionBusy] = useState(false)
+  const [decisionApproval, setDecisionApproval] = useState<Record<string, any> | null>(null)
+  const [decisionKind, setDecisionKind] = useState<'approved' | 'rejected'>('approved')
+  const [decisionComment, setDecisionComment] = useState('')
+  const [decisionBusy, setDecisionBusy] = useState(false)
+  const canDecide = user.permissions.includes('approval:decide')
 
   const load = useCallback(async (quiet = false) => {
     if (!quiet) setLoading(true)
@@ -81,6 +106,29 @@ export default function CaseWorkbenchPage({ user, onNavigate, onOpenWorkflow, on
 
   const closeDetail = () => { setSelectedId(''); setDetail(null) }
 
+  const openDecision = (approval: Record<string, any>, kind: 'approved' | 'rejected') => {
+    setDecisionApproval(approval)
+    setDecisionKind(kind)
+    setDecisionComment('')
+  }
+
+  const submitDecision = async () => {
+    if (!decisionApproval || decisionBusy) return
+    const comment = decisionComment.trim()
+    if (decisionKind === 'rejected' && !comment) { message.warning('驳回必须填写原因'); return }
+    setDecisionBusy(true)
+    try {
+      await decideApproval(decisionApproval.id, decisionKind, comment)
+      message.success(decisionKind === 'approved' ? '已批准，案件状态已更新' : '已驳回，原因已记录')
+      setDecisionApproval(null)
+      setDecisionComment('')
+      await reloadDetail()
+    } catch (err) { message.error((err as Error).message) }
+    finally { setDecisionBusy(false) }
+  }
+
+  const pendingApprovals = detail ? detail.approvals.filter(item => item.status === 'pending') : []
+
   const runAction = async () => {
     if (!detail || actionBusy) return
     const action = detail.action_type
@@ -93,6 +141,10 @@ export default function CaseWorkbenchPage({ user, onNavigate, onOpenWorkflow, on
         await reloadDetail()
       } catch (err) { message.error((err as Error).message) }
       finally { setActionBusy(false) }
+      return
+    }
+    if (action === 'open_approvals' && canDecide && detail.next_role === 'manager' && pendingApprovals.length) {
+      document.getElementById('case-approval-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
       return
     }
     if (action === 'accept_handoff' || action === 'open_listing') {
@@ -169,13 +221,30 @@ export default function CaseWorkbenchPage({ user, onNavigate, onOpenWorkflow, on
         <Card size="small" className="case-next-card" title={<span><AppIcon name="assistant" size={15} /> 下一步 · {detail.next_action}</span>}>
           <div className="case-action-row">
             <p>当前责任角色：<b>{detail.next_role_label}</b>。{detail.my_action ? '这是你应该处理的案件。' : '你可以查看案件记录，但不能代替该角色执行操作。'}</p>
-            <Button type="primary" loading={actionBusy} disabled={!detail.my_action && detail.action_type !== 'open_workflow'} onClick={() => void runAction()}>{detail.my_action ? detail.next_action : '查看工作流'}</Button>
+            <Button type="primary" loading={actionBusy} disabled={!detail.my_action && detail.action_type !== 'open_workflow'} onClick={() => void runAction()}>{detail.my_action ? detail.next_action : detail.action_type === 'open_workflow' ? '查看工作流' : `等待${detail.next_role_label}处理`}</Button>
           </div>
         </Card>
 
+        {detail.next_role === 'manager' && pendingApprovals.length > 0 && <Card id="case-approval-panel" size="small" className="case-approval-panel" title={<span>待主决策审批 <Tag color="orange">{pendingApprovals.length}</Tag></span>}>
+          <p className="wb-note">审批只针对下方列出的变更；驳回必须写明原因，批准和驳回都会写入审批记录与审计日志。</p>
+          {pendingApprovals.map(approval => <div className="case-approval-item" key={approval.id}>
+            <div className="case-approval-head">
+              <div><b>{approval.title}</b><small>{approval.requested_by || '系统'} 发起 · {approval.created_at ? new Date(approval.created_at).toLocaleString('zh-CN', { hour12: false }) : '—'}</small></div>
+              <Tag color="orange">待审批</Tag>
+            </div>
+            <ApprovalDiff approval={approval} />
+            <div className="case-approval-actions">
+              {canDecide ? <>
+                <Button size="small" type="primary" onClick={() => openDecision(approval, 'approved')}>批准</Button>
+                <Button size="small" danger onClick={() => openDecision(approval, 'rejected')}>驳回</Button>
+              </> : <span className="wb-note">等待主决策处理</span>}
+            </div>
+          </div>)}
+        </Card>}
+
         <div className="case-detail-grid">
           <Card size="small" title="审批记录"><span className="case-count">{detail.approvals.length}</span>
-            {detail.approvals.length ? detail.approvals.slice(0, 6).map(item => <div className="case-list-row" key={item.id}><span><b>{item.title}</b><small>{item.requested_by} 发起</small></span><Tag color={item.status === 'approved' ? 'green' : item.status === 'rejected' ? 'red' : 'orange'}>{item.status === 'pending' ? '待审批' : item.status === 'approved' ? '已批准' : '已驳回'}</Tag></div>) : <p className="wb-note">还没有审批记录。</p>}
+            {detail.approvals.length ? detail.approvals.slice(0, 6).map(item => <div className="case-list-row" key={item.id}><span><b>{item.title}</b><small>{item.requested_by} 发起{item.decided_by ? ` · ${item.decided_by} 处理` : ''}</small>{item.comment && <small className="case-approval-comment">意见：{item.comment}</small>}</span><Tag color={item.status === 'approved' ? 'green' : item.status === 'rejected' ? 'red' : 'orange'}>{item.status === 'pending' ? '待审批' : item.status === 'approved' ? '已批准' : '已驳回'}</Tag></div>) : <p className="wb-note">还没有审批记录。</p>}
           </Card>
           <Card size="small" title="交接记录"><span className="case-count">{detail.handoffs.length}</span>
             {detail.handoffs.length ? detail.handoffs.map(item => <div className="case-list-row" key={item.id}><span><b>{item.to_role === 'listing' ? '上新交接' : item.to_role}</b><small>{item.status} · {item.assignee || '未分配'}</small></span><Tag color={item.status === 'completed' ? 'green' : 'purple'}>{item.status}</Tag></div>) : <p className="wb-note">还没有交接待办。</p>}
@@ -195,5 +264,19 @@ export default function CaseWorkbenchPage({ user, onNavigate, onOpenWorkflow, on
         </Card>
       </>}
     </Drawer>
+
+    <Modal open={Boolean(decisionApproval)} onCancel={() => { if (!decisionBusy) setDecisionApproval(null) }} title={decisionKind === 'approved' ? '批准审批项' : '驳回审批项'} footer={<>
+      <Button onClick={() => setDecisionApproval(null)} disabled={decisionBusy}>取消</Button>
+      <Button type="primary" danger={decisionKind === 'rejected'} loading={decisionBusy} onClick={() => void submitDecision()}>{decisionKind === 'approved' ? '确认批准' : '确认驳回'}</Button>
+    </>}>
+      <div className="case-decision-modal">
+        <p><b>{decisionApproval?.title}</b></p>
+        <p className="wb-note">审批对象：{detail?.title}。{decisionKind === 'approved' ? '批准后流程会按既有规则继续推进。' : '驳回后流程会停止并回到可修改岗位，原因会保留在审批记录中。'}</p>
+        {decisionApproval && <ApprovalDiff approval={decisionApproval} />}
+        <label htmlFor="case-decision-comment" className="case-decision-label">审批意见 {decisionKind === 'rejected' ? '（驳回必填）' : '（可选）'}</label>
+        <Input.TextArea id="case-decision-comment" value={decisionComment} onChange={event => setDecisionComment(event.target.value)} rows={4} maxLength={2000} showCount placeholder={decisionKind === 'rejected' ? '请写明需要补充或修改的内容…' : '可以补充审批意见（可选）…'} />
+        {decisionKind === 'rejected' && !decisionComment.trim() && <p className="wb-note">驳回必须填写原因，否则无法提交。</p>}
+      </div>
+    </Modal>
   </div>
 }

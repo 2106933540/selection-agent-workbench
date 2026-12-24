@@ -4,7 +4,7 @@ Run from the backend directory::
 
     python -m app.case_seed
 
-The script creates four SKU cases across the operator / manager / listing
+The script creates five SKU cases across the operator / manager / listing
 queues without calling an external model or publishing anything.
 """
 
@@ -41,6 +41,43 @@ def _selection_result(sku: str) -> dict[str, Any]:
     }
 
 
+def _selection_diff(sku: str) -> dict[str, Any]:
+    _, channel, metrics = DEMO_PRODUCTS[sku]
+    return {"kind": "new", "items": [
+        {"field": "目标 SKU", "before": None, "after": sku},
+        {"field": "渠道", "before": None, "after": channel},
+        {"field": "预估毛利率", "before": None, "after": f"{metrics['gross_margin_rate'] * 100:.1f}%"},
+        {"field": "风险项", "before": None, "after": metrics["risk_total"]},
+    ]}
+
+
+def _listing_diff(sku: str) -> dict[str, Any]:
+    name, channel, metrics = DEMO_PRODUCTS[sku]
+    return {"kind": "new", "items": [
+        {"field": "上新准备度", "before": None, "after": "94%" if sku == "SKU-E" else "88%"},
+        {"field": "合规预审", "before": None, "after": "待确认" if sku == "SKU-D" else "通过"},
+        {"field": "标题", "before": None, "after": f"{name} {channel} 秋冬保暖款"},
+        {"field": "尺码说明", "before": None, "after": "需补充肩宽/胸围/袖长对照"},
+    ]}
+
+
+def _review_diff() -> dict[str, Any]:
+    return {"kind": "review", "items": [
+        {"field": "销量偏差", "before": "基线 110 件", "after": "实际 86 件（-21.8%）"},
+        {"field": "退货率差", "before": "基线", "after": "+7.0 个百分点"},
+        {"field": "规则建议", "before": None, "after": "尺码信息不完整时进入观察名单"},
+    ]}
+
+
+def _ensure_diffs(workflow_id: str, diff: dict[str, Any]) -> None:
+    workflow = store.get_workflow(workflow_id)
+    if not workflow:
+        return
+    for approval in workflow.get("approvals") or []:
+        if not (approval.get("diff") or {}).get("items"):
+            store.update_approval_diff(approval["id"], diff)
+
+
 def _seed_session(session_id: str, sku: str) -> None:
     path = Path(RUNS_DIR) / f"{session_id}.json"
     if path.exists():
@@ -70,7 +107,7 @@ def _seed_selection(workflow_id: str, sku: str, *, confirmed: bool, approved: bo
     store.add_artifact(workflow_id, "selection_report", _selection_result(sku), created_by="Selection Analyst")
     if not confirmed:
         return
-    approval_id = store.create_approval(workflow_id, f"审批选品结论 · {sku}", requested_by="运营")
+    approval_id = store.create_approval(workflow_id, f"审批选品结论 · {sku}", requested_by="运营", diff=_selection_diff(sku))
     if not approved:
         return
     store.decide_approval(approval_id, "approved", decided_by="主决策-王总", comment="同意小单试销")
@@ -92,9 +129,10 @@ def _seed_selection(workflow_id: str, sku: str, *, confirmed: bool, approved: bo
         )
         store.add_step(listing_id, "Listing Planner", "completed", summary="生成渠道上新清单、任务草稿与内容 brief")
         store.add_evidence(listing_id, "listing_plan", source_id=f"{sku}-listing", snippet="尺码表与主图 brief 需要运营确认", location="上新清单")
-        store.create_approval(listing_id, f"审批上新方案 · {sku}", requested_by="Listing Planner")
+        listing_approval_id = store.create_approval(listing_id, f"审批上新方案 · {sku}", requested_by="Listing Planner", diff=_listing_diff(sku))
         store.complete_handoff(handoff["id"], listing_id)
         if review:
+            store.decide_approval(listing_approval_id, "approved", decided_by="主决策-王总", comment="上新方案通过，进入发布与复盘")
             review_id = f"review_{workflow_id}"
             store.create_workflow(
                 review_id, "post_launch_review", f"上线复盘 · {sku}", status="pending_approval", sku=sku, channel=channel,
@@ -107,16 +145,29 @@ def _seed_selection(workflow_id: str, sku: str, *, confirmed: bool, approved: bo
                 created_by="Review Analyst", owner_role="manager",
             )
             store.add_step(review_id, "Review Analyst", "completed", summary="对比基线与实际销量/退货/评分，生成规则建议")
-            store.create_approval(review_id, f"审批上线复盘与规则修正建议 · {sku}", requested_by="Review Analyst")
+            store.create_approval(review_id, f"审批上线复盘与规则修正建议 · {sku}", requested_by="Review Analyst", diff=_review_diff())
+
+
+def _ensure_review_stage_listing() -> None:
+    listing = store.get_workflow("listing_selection_demo_e")
+    if not listing or listing.get("status") == "approved":
+        return
+    for approval in listing.get("approvals") or []:
+        if approval.get("status") == "pending":
+            store.decide_approval(approval["id"], "approved", decided_by="主决策-王总", comment="上新方案通过，进入发布与复盘")
 
 
 def seed_demo_cases() -> dict[str, Any]:
-    """Create four cases in different queues; existing case ids are untouched."""
+    """Create five cases in different queues; existing case ids are untouched."""
     _seed_selection("selection_demo_a", "SKU-A", confirmed=False, approved=False, actor="运营-小张", handoff_status="pending")
     _seed_selection("selection_demo_b", "SKU-B", confirmed=True, approved=False, actor="运营-小张", handoff_status="pending")
     _seed_selection("selection_demo_c", "SKU-C", confirmed=True, approved=True, actor="运营-小张", handoff_status="pending")
     _seed_selection("selection_demo_d", "SKU-D", confirmed=True, approved=True, actor="运营-小张", handoff_status="accepted", listing_status="pending_approval")
     _seed_selection("selection_demo_e", "SKU-E", confirmed=True, approved=True, actor="运营-小张", handoff_status="accepted", listing_status="pending_approval", review=True)
+    _ensure_diffs("selection_demo_b", _selection_diff("SKU-B"))
+    _ensure_diffs("listing_selection_demo_d", _listing_diff("SKU-D"))
+    _ensure_diffs("review_selection_demo_e", _review_diff())
+    _ensure_review_stage_listing()
     return {"seeded": ["selection_demo_a", "selection_demo_b", "selection_demo_c", "selection_demo_d", "selection_demo_e"]}
 
 

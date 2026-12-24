@@ -66,7 +66,7 @@ export default function ApprovalQueue({
       <p className="wb-note">这里汇总选品结论、上新计划、内容/合规和上线复盘的待审批项；审批动作写入工作流状态，不会自动发布。</p>
       <div className="wb-result-actions">
         <Input size="small" value={approvalQuery} onChange={event => onQueryChange(event.target.value)} prefix={<AppIcon name="selection" size={15} />} placeholder="搜索审批标题、SKU、类型或发起岗位" allowClear />
-        <Input size="small" value={batchComment} onChange={event => onBatchCommentChange(event.target.value)} placeholder="批量审批备注（可选）" aria-label="批量审批备注" />
+        <Input size="small" value={batchComment} onChange={event => onBatchCommentChange(event.target.value)} placeholder="批量审批意见（通过可选，驳回必填）" aria-label="批量审批意见" />
       </div>
       <div className="wb-batch-toolbar">
         <Checkbox
@@ -94,7 +94,7 @@ export default function ApprovalQueue({
             </div>)}
           </div>
           <div className="wb-result-actions">
-            <Input size="small" value={approvalComments[approval.id] ?? ''} onChange={event => onCommentChange(approval.id, event.target.value)} placeholder="审批备注（可选）" aria-label={`${approval.title}审批备注`} />
+            <Input size="small" value={approvalComments[approval.id] ?? ''} onChange={event => onCommentChange(approval.id, event.target.value)} placeholder="审批意见（通过可选，驳回必填）" aria-label={`${approval.title}审批意见`} />
             <Button type="primary" size="small" loading={approvalBusy} onClick={() => onDecision(approval, 'approved')}>通过</Button>
             <Button danger size="small" loading={approvalBusy} onClick={() => onDecision(approval, 'rejected')}>拒绝</Button>
             <Button size="small" onClick={() => onOpenWorkflow(approval.workflow_id)}>查看步骤</Button>

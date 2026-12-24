@@ -57,6 +57,11 @@ class BatchApprovalDecision(BaseModel):
     decided_by: str = Field(default="human", max_length=80)
 
 
+def _require_rejection_reason(decision: str, comment: str) -> None:
+    if decision == "rejected" and not comment.strip():
+        raise HTTPException(status_code=422, detail="驳回必须填写原因")
+
+
 def _advance_assistant_tasks(
     user: dict[str, Any],
     workflow_ids: list[str],
@@ -118,6 +123,7 @@ def decide_batch(request: BatchApprovalDecision, user: dict = Depends(require_pe
     decided: list[dict[str, Any]] = []
     missing: list[str] = []
     blocked: list[str] = []
+    _require_rejection_reason(request.decision, request.comment)
     for approval_id in request.approval_ids:
         try:
             decided.append(store.decide_approval(
@@ -139,6 +145,7 @@ def decide_batch(request: BatchApprovalDecision, user: dict = Depends(require_pe
 
 @router.post("/approvals/{approval_id}/decision")
 def decide(approval_id: str, decision: ApprovalDecision, user: dict = Depends(require_permission("approval:decide"))) -> dict[str, Any]:
+    _require_rejection_reason(decision.decision, decision.comment)
     try:
         approval = store.decide_approval(
             approval_id,

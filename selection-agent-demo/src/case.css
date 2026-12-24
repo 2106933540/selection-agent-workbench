@@ -72,3 +72,23 @@
   .case-stage-strip { overflow-x: auto; }
   .case-stage-step { min-width: 90px; }
 }
+
+/* Inline case approvals */
+.case-approval-panel { margin: 12px 0; border-color: #f0d7b5 !important; background: #fffdf8; }
+.case-approval-panel .ant-card-head { border-bottom-color: #f3e1cb; }
+.case-approval-item { padding: 11px 0; border-top: 1px solid #f1e4d4; }
+.case-approval-item:first-of-type { border-top: 0; }
+.case-approval-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.case-approval-head > div { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.case-approval-head b { color: #263f5b; font-size: 12px; }
+.case-approval-head small { color: #8b9aac; font-size: 10px; }
+.case-approval-diff > .ant-tag { justify-self: start; }
+.case-approval-diff { display: grid; gap: 5px; margin: 8px 0; padding: 9px 11px; border: 1px solid #eadfce; border-radius: 8px; background: #fffcf7; }
+.case-approval-diff .wb-diff-item { grid-template-columns: 112px minmax(0, 1fr); gap: 8px; color: #5e6e80; font-size: 11px; }
+.case-approval-diff .wb-diff-item > b { color: #596b7f; font-weight: 600; }
+.case-approval-diff .wb-diff-before { color: #a9b2bd; }
+.case-approval-diff .wb-diff-arrow { margin: 0 6px; color: #b6a18b; }
+.case-approval-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin-top: 8px; }
+.case-approval-comment { display: block; margin-top: 4px !important; color: #6b7e92 !important; font-size: 10px !important; line-height: 1.5; }
+.case-decision-modal > p { margin: 0 0 8px; color: #334c68; font-size: 12px; line-height: 1.6; }
+.case-decision-label { display: block; margin: 12px 0 6px; color: #3e5670; font-size: 12px; font-weight: 600; }

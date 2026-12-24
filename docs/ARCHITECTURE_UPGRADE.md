@@ -204,12 +204,14 @@ OTEL_EXPORTER_OTLP_ENDPOINT=
 - Case 详情抽屉：顶部给出当前下一步与责任角色，附阶段进度、审批记录、交接记录、证据/产物、关联工作流和活动时间线；运营可在抽屉确认选品，上新可接手并沿用选品会话上下文进入上新页。
 - 样例数据：`python -m app.case_seed` 幂等生成 5 个 SKU Case 和对应 selection session，覆盖运营/主决策/上新不同队列；不调外部模型、不自动审批或发布。
 - Case 是业务读模型，不新建第二套 workflow/approval 状态机；真实状态仍由既有 workflow store 和审批接口推进。
+- Case 内审批：主决策在详情直接查看审批字段 diff 并批准/驳回，复用既有审批 endpoint、权限、workflow 状态和审计；空驳回原因由后端返回 422，前端内联/弹层双重提示，原因落库并进入审批记录和活动时间线。
+
 
 ## 验证
 
 ```text
-backend pytest：202 passed
-browser Playwright：17 passed
+backend pytest：203 passed
+browser Playwright：19 passed
 frontend tsc -b：通过
 frontend vite build：通过
 Alembic upgrade head：通过

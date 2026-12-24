@@ -84,3 +84,21 @@ def test_case_api_exposes_role_aware_queue_and_detail():
     detail = client.get(f"/api/cases/{case_id}")
     assert detail.status_code == 200
     assert detail.json()["id"] == case_id and detail.json()["title"]
+
+def test_case_rejection_requires_reason_and_is_visible_in_detail():
+    case_id = _seed_selection()
+    store.confirm_selection(case_id, "运营-小张")
+    approval_id = store.create_approval(case_id, "审批选品结论", diff={"kind": "new", "items": [{"field": "预估毛利率", "before": None, "after": "34.0%"}]})
+    empty = client.post(f"/api/workflows/approvals/{approval_id}/decision", json={"decision": "rejected", "comment": "   "})
+    assert empty.status_code == 422
+    batch_empty = client.post("/api/workflows/approvals/batch", json={"approval_ids": [approval_id], "decision": "rejected", "comment": ""})
+    assert batch_empty.status_code == 422
+    reason = "毛利假设过于乐观，请补齐退货率数据后重新提交"
+    decided = client.post(f"/api/workflows/approvals/{approval_id}/decision", json={"decision": "rejected", "comment": reason})
+    assert decided.status_code == 200
+    assert decided.json()["approval"]["comment"] == reason
+    detail = client.get(f"/api/cases/{case_id}").json()
+    approval = next(item for item in detail["approvals"] if item["id"] == approval_id)
+    assert approval["status"] == "rejected" and approval["comment"] == reason
+    assert approval["diff"]["items"][0]["field"] == "预估毛利率"
+    assert detail["status"] == "rejected" and detail["next_role"] == "operator"
