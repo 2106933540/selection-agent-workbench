@@ -69,3 +69,17 @@
 .data-detail-card { margin-bottom: 10px; }
 .data-file-chip { display: flex; align-items: center; gap: 6px; padding: 5px 0; color: #486b98; font-size: 11px; }
 @media (max-width: 900px) { .data-intro { align-items: flex-start; flex-direction: column; } .data-mapping-grid { grid-template-columns: 1fr; } .data-result-strip { grid-template-columns: repeat(2, 1fr); } .data-import-confirm { align-items: stretch; flex-direction: column; } .data-import-confirm > div { min-width: 0; } .data-drop { align-items: flex-start; flex-direction: column; } }
+
+.data-family-note { margin-bottom: 9px; }
+.data-detail-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.data-version-row, .data-reference-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid #edf2f8; }
+.data-version-row:first-of-type, .data-reference-row:first-of-type { border-top: 0; }
+.data-version-row span, .data-reference-row span { display: flex; flex-direction: column; gap: 2px; color: #627891; font-size: 11px; }
+.data-reference-row b { color: #31506f; font-size: 12px; }
+.data-reference-row small { color: #8a9caf; font-size: 10px; }
+.data-compose-row { display: flex; align-items: flex-start; gap: 9px; padding: 10px 0; border-top: 1px solid #edf2f8; cursor: pointer; }
+.data-compose-row > span { display: flex; flex-direction: column; gap: 3px; }
+.data-compose-row b { color: #2d4a69; font-size: 12px; }
+.data-compose-row .ant-tag { margin-inline-end: 0; font-size: 9px; }
+.data-compose-row small { color: #8798ad; font-size: 10px; }
+.data-name .ant-tag { margin-inline-end: 0; font-size: 9px; line-height: 16px; }

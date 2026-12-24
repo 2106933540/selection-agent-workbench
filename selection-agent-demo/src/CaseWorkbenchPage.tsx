@@ -84,6 +84,7 @@ export default function CaseWorkbenchPage({ user, onNavigate, onOpenWorkflow, on
   const [commentBody, setCommentBody] = useState('')
   const [commentBusy, setCommentBusy] = useState(false)
   const [nudgeBusy, setNudgeBusy] = useState(false)
+  const [lineageOpen, setLineageOpen] = useState(false)
 
   const load = useCallback(async (quiet = false) => {
     if (!quiet) setLoading(true)
@@ -276,15 +277,15 @@ export default function CaseWorkbenchPage({ user, onNavigate, onOpenWorkflow, on
           </div>
         </Card>
 
-        {detail.dataset && <Card size="small" className="case-dataset-card" title={<span><AppIcon name="layers" size={15} /> 数据来源 <Tag color="blue">已校验 CSV</Tag></span>} extra={<Button size="small" onClick={() => { closeDetail(); onNavigate('data') }}>查看数据集</Button>}>
-          <div className="case-dataset-info"><div><b>{detail.dataset.name}</b><small>{detail.dataset.file_name} · {detail.dataset.valid_count} 条有效数据 / {detail.dataset.row_count} 行</small></div><div><span>质量</span><b>{detail.dataset.quality_score.toFixed(1)}%</b></div></div>
-          <p className="wb-note">本 Case 的选品输入来自该数据集导入时生成的标准价格表与供应商报价，不使用未校验的原始行。</p>
+        {(detail.datasets?.length > 0 || detail.dataset) && <Card size="small" className="case-dataset-card" title={<span><AppIcon name="layers" size={15} /> 数据来源 <Tag color="blue">{detail.dataset_ids?.length || 1} 个数据集</Tag></span>} extra={<Button size="small" onClick={() => { closeDetail(); onNavigate('data') }}>查看数据集</Button>}>
+          {(detail.datasets?.length ? detail.datasets : detail.dataset ? [detail.dataset] : []).map((dataset: any) => <div className="case-dataset-info" key={dataset.id}><div><b>{dataset.name}</b><small>{dataset.kind_label || (dataset.kind === 'review' ? '商品评价' : dataset.kind === 'return_reason' ? '退货原因' : '商品主数据')} · v{dataset.version || 1} · {dataset.file_name} · {dataset.valid_count} 条有效数据 / {dataset.row_count} 行</small></div><div><span>质量</span><b>{dataset.quality_score.toFixed(1)}%</b></div></div>)}
+          <p className="wb-note">本 Case 只使用已校验数据集生成的标准资料；重导新版本不会改写这个 Case 的原引用。</p>
         </Card>}
 
         <Card size="small" className={`case-policy-card ${detail.policy_status === 'fail' ? 'policy-exception' : ''}`} title={<span>策略检查 <Tag color={detail.policy_status === 'pass' ? 'green' : detail.policy_status === 'fail' ? 'red' : 'default'}>{detail.policy_status === 'pass' ? '通过' : detail.policy_status === 'fail' ? '例外 · 需特批' : '待补数据'}</Tag></span>}>
           <p className="wb-note">按当前组织策略实时检查；策略例外不会自动放行，主决策批准时必须填写特批说明。</p>
           {detail.policy_checks.map(check => <div className="case-policy-row" key={check.key}>
-            <span><b>{check.label}</b><small>当前 {check.actual === null ? '未提供' : check.key === 'gross_margin' ? `${(Number(check.actual) * 100).toFixed(1)}%` : check.actual}</small></span>
+            <span><b>{check.label}</b><small>当前 {check.actual === null ? '未提供' : check.key === 'gross_margin' ? `${(Number(check.actual) * 100).toFixed(1)}%` : check.actual}{check.key === 'gross_margin' && detail.lineage?.gross_margin_rate?.sources?.length ? <button type="button" className="case-lineage-link" onClick={() => setLineageOpen(true)}>追溯原始行</button> : null}</small></span>
             <span>要求 <b>{check.expected}</b></span>
             <Tag color={check.passed === true ? 'green' : check.passed === false ? 'red' : 'default'}>{check.passed === true ? '通过' : check.passed === false ? '不通过' : '缺数据'}</Tag>
           </div>)}
@@ -362,6 +363,14 @@ export default function CaseWorkbenchPage({ user, onNavigate, onOpenWorkflow, on
         {decisionKind === 'rejected' && !decisionComment.trim() && <p className="wb-note">驳回必须填写原因，否则无法提交。</p>}
         {decisionKind === 'approved' && detail?.policy_status === 'fail' && !decisionComment.trim() && <p className="wb-note">策略例外必须填写特批说明，否则无法提交。</p>}
       </div>
+    </Modal>
+
+    <Modal open={lineageOpen} onCancel={() => setLineageOpen(false)} title="指标血缘 · 预估毛利率" width={780} footer={<Button onClick={() => setLineageOpen(false)}>关闭</Button>}>
+      {detail?.lineage?.gross_margin_rate ? <div className="case-lineage-modal">
+        <p className="wb-note">公式：{detail.lineage.gross_margin_rate.formula}。来源为导入时通过校验的原始行；当前 Case 保留启动时的数据集版本。</p>
+        <div className="data-preview-wrap"><table className="data-preview-table"><thead><tr><th>数据集 / 版本</th><th>原始行</th><th>SKU</th><th>实际售价</th><th>成本价</th><th>计算毛利率</th></tr></thead><tbody>{detail.lineage.gross_margin_rate.sources.slice(0, 30).map(source => <tr key={`${source.dataset_id}-${source.row}`}><td>{source.dataset_name} · v{source.dataset_version}</td><td>{source.row}</td><td>{source.sku}</td><td>¥{source.price}</td><td>¥{source.cost}</td><td><b>{(source.computed * 100).toFixed(1)}%</b></td></tr>)}</tbody></table></div>
+        {detail.lineage.gross_margin_rate.sources.length > 30 && <p className="wb-note">仅展示前 30 条。</p>}
+      </div> : <p className="wb-note">当前 Case 没有可追溯的数据集价格/成本行。</p>}
     </Modal>
   </div>
 }

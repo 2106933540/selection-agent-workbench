@@ -45,7 +45,8 @@ def _selection_run(goal: str, context: dict[str, Any], user: dict[str, Any]) -> 
     imported = import_selection_session(state.session_id, actor=actor)
     workflow_id = str(imported.get("id") or f"selection_{state.session_id}")
     dataset_id = str(context.get("dataset_id") or "")
-    if dataset_id:
+    dataset_ids = [str(item) for item in (context.get("dataset_ids") or []) if item] or ([dataset_id] if dataset_id else [])
+    if dataset_id or dataset_ids:
         from app.workflows import store
         workflow = store.get_workflow(workflow_id)
         if workflow:
@@ -54,6 +55,7 @@ def _selection_run(goal: str, context: dict[str, Any], user: dict[str, Any]) -> 
                 "dataset_id": dataset_id, "dataset_name": str(context.get("dataset_name") or ""),
                 "dataset_row_count": int(context.get("dataset_row_count") or 0),
                 "dataset_quality_score": float(context.get("dataset_quality_score") or 0),
+                "dataset_ids": dataset_ids, "datasets": context.get("datasets") or [],
             })
             store.update_workflow(workflow_id, context=workflow_context)
     usage = usage_summary(state.usage)

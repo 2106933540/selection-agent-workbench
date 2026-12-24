@@ -25,17 +25,17 @@ def _clean_dataset_artifacts():
         path.unlink(missing_ok=True)
 
 
-BAD_CSV = """sku,商品名称,类目,活动价,成本价,平台,月销,评分,退货率,供应商
-SKU-100,轻量羽绒服,羽绒服,399,210,淘宝,180,4.6,8%,杭州暖阳服饰
-SKU-101,加绒卫衣,卫衣,199,,淘宝,80,4.3,5%,广州纺服
-SKU-102,毛呢半身裙,半身裙,-80,60,淘宝,30,4.1,3%,苏州面料行
-SKU-103,基础打底衫,打底衫,89,120,淘宝,500,4.8,2%,义乌工厂
-SKU-100,重复商品,羽绒服,399,210,淘宝,10,4.0,0%,杭州暖阳服饰
+BAD_CSV = """sku,商品名称,类目,活动价,成本价,平台,月销,评分,退货率,供应商,交期天数
+SKU-100,轻量羽绒服,羽绒服,399,210,淘宝,180,4.6,8%,杭州暖阳服饰,20
+SKU-101,加绒卫衣,卫衣,199,,淘宝,80,4.3,5%,广州纺服,15
+SKU-102,毛呢半身裙,半身裙,-80,60,淘宝,30,4.1,3%,苏州面料行,18
+SKU-103,基础打底衫,打底衫,89,120,淘宝,500,4.8,2%,义乌工厂,10
+SKU-100,重复商品,羽绒服,399,210,淘宝,10,4.0,0%,杭州暖阳服饰,20
 """
 
-GOOD_CSV = """sku,商品名称,类目,活动价,成本价,平台,月销,评分,退货率,供应商
-DS-100,轻量短款羽绒服,羽绒服,399,210,淘宝,180,4.6,8%,杭州暖阳服饰
-DS-101,加绒连帽卫衣,卫衣,219,118,淘宝,160,4.4,5%,广州纺服
+GOOD_CSV = """sku,商品名称,类目,活动价,成本价,平台,月销,评分,退货率,供应商,交期天数
+DS-100,轻量短款羽绒服,羽绒服,399,210,淘宝,180,4.6,8%,杭州暖阳服饰,20
+DS-101,加绒连帽卫衣,卫衣,219,118,淘宝,160,4.4,5%,广州纺服,15
 """
 
 
@@ -110,3 +110,52 @@ def test_dataset_selection_uses_generated_files_and_shows_source_in_case():
     rows = client.get("/api/cases?scope=all").json()["cases"]
     row = next(item for item in rows if item["id"] == task["workflow_id"])
     assert row["dataset"]["id"] == dataset["id"]
+
+def test_pack_requirements_are_pack_specific():
+    csv = "sku,商品名称,活动价,成本价\nP-1,基础商品,100,50\n"
+    preview = client.post("/api/data-imports/preview", files={"file": ("minimal.csv", csv.encode(), "text/csv")}, data={"pack_id": "apparel", "kind": "product"}).json()
+    assert "类目" in preview["missing_required"] and "交期天数" in preview["missing_required"]
+    assert "lead_time_days" in preview["required_fields"]
+    general = client.post("/api/data-imports/preview", files={"file": ("minimal.csv", csv.encode(), "text/csv")}, data={"pack_id": "general", "kind": "product"}).json()
+    assert general["missing_required"] == []
+
+
+def test_review_dataset_import_voice_and_combined_case_lineage():
+    review_csv = "评论ID,sku,评分,平台,评论内容\nRV-1,DS-100,2,淘宝,尺码偏小，效果一般\nRV-2,DS-101,4,淘宝,面料很舒服但是味道大\n"
+    preview = client.post("/api/data-imports/preview", files={"file": ("reviews.csv", review_csv.encode(), "text/csv")}, data={"pack_id": "apparel", "kind": "review"})
+    assert preview.status_code == 200
+    assert preview.json()["kind"] == "review" and preview.json()["required_fields"] == ["text"]
+    review = client.post("/api/data-imports", json={"upload_id": preview.json()["upload_id"], "name": "真实评价样本", "mapping": preview.json()["mapping"]}).json()["dataset"]
+    assert review["kind"] == "review" and review["selection_files"][0].endswith("评论摘录.csv")
+    voice = client.post(f"/api/data-imports/{review['id']}/voice")
+    assert voice.status_code == 200 and voice.json()["task"]["status"] == "completed", voice.text
+
+    product_preview = _preview(GOOD_CSV, "combined_products.csv").json()
+    product = client.post("/api/data-imports", json={"upload_id": product_preview["upload_id"], "name": "组合主数据", "mapping": product_preview["mapping"]}).json()["dataset"]
+    started = client.post("/api/data-imports/selection", json={"dataset_ids": [product["id"], review["id"]]})
+    assert started.status_code == 200, started.text
+    task = started.json()["task"]
+    assert task["status"] == "waiting_confirmation" and task["workflow_id"]
+    session = client.get(f"/api/sessions/{task['result']['selection']['sessionId']}").json()
+    assert set(session["file_names"]) == set(product["selection_files"] + review["selection_files"])
+    case = client.get(f"/api/cases/{task['workflow_id']}").json()
+    assert case["dataset_ids"] == [product["id"], review["id"]]
+    assert {item["kind"] for item in case["datasets"]} == {"product", "review"}
+    assert case["lineage"]["gross_margin_rate"]["sources"][0]["row"] == 2
+    assert case["key_metrics"]["gross_margin_rate"] > 0
+    references = client.get(f"/api/data-imports/{product['id']}").json()["references"]
+    assert any(item["id"] == task["workflow_id"] for item in references)
+
+
+def test_dataset_reimport_creates_version_and_keeps_old_family_history():
+    preview = _preview(GOOD_CSV, "v1.csv").json()
+    first = client.post("/api/data-imports", json={"upload_id": preview["upload_id"], "name": "版本化商品数据", "mapping": preview["mapping"]}).json()["dataset"]
+    preview2 = _preview(GOOD_CSV.replace("DS-101,加绒连帽卫衣", "DS-102,升级版连帽卫衣"), "v2.csv").json()
+    second = client.post("/api/data-imports", json={"upload_id": preview2["upload_id"], "name": "版本化商品数据", "mapping": preview2["mapping"], "family_id": first["id"]}).json()["dataset"]
+    assert second["lineage_id"] == first["lineage_id"] and second["version"] == 2
+    detail = client.get(f"/api/data-imports/{first['id']}").json()["dataset"]
+    assert detail["is_latest"] is False and len(detail["versions"]) == 2
+    latest = client.get(f"/api/data-imports/{second['id']}").json()["dataset"]
+    assert latest["is_latest"] is True and latest["rows"][1]["sku"] == "DS-102"
+    listed = client.get("/api/data-imports").json()["datasets"]
+    assert next(item for item in listed if item["id"] == first["id"])["is_latest"] is False

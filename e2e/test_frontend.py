@@ -673,13 +673,14 @@ def test_case_policy_exception_approval_requires_special_reason(page: Page) -> N
     assert bodies and bodies[-1]["comment"].startswith("毛利率略低于策略线")
 
 def test_real_csv_upload_mapping_error_preview_import_and_case_provenance(page: Page) -> None:
-    headers = ["sku", "商品名称", "类目", "活动价", "成本价", "平台", "月销", "评分", "退货率"]
-    mapping = {"sku": "sku", "product_name": "商品名称", "category": "类目", "price": "活动价", "cost": "成本价", "channel": "平台", "monthly_sales": "月销", "rating": "评分", "return_rate": "退货率"}
+    headers = ["sku", "商品名称", "类目", "活动价", "成本价", "平台", "月销", "评分", "退货率", "供应商", "交期天数"]
+    mapping = {"sku": "sku", "product_name": "商品名称", "category": "类目", "price": "活动价", "cost": "成本价", "channel": "平台", "monthly_sales": "月销", "rating": "评分", "return_rate": "退货率", "supplier": "供应商", "lead_time_days": "交期天数"}
+    fields = [{"key": key, "label": label, "required": key in {"sku", "product_name", "price", "cost", "category", "channel", "supplier", "lead_time_days"}, "hint": label} for key, label in [("sku", "SKU"), ("product_name", "商品名称"), ("price", "实际售价"), ("cost", "成本价"), ("category", "类目"), ("channel", "平台/渠道"), ("supplier", "供应商"), ("lead_time_days", "交期天数")]]
     error = {"row": 3, "sku": "WF-2602", "field": "cost", "code": "required", "message": "成本价不能为空", "value": ""}
     datasets = []
     import_bodies = []
-    preview = {"upload_id": "a" * 32, "file_name": "winter_products_upload.csv", "pack_id": "apparel", "headers": headers, "sample_rows": [["WF-2601", "轻量短款羽绒服"]], "mapping": mapping, "missing_required": [], "mapping_errors": [], "row_count": 3, "valid_count": 2, "invalid_count": 1, "error_count": 1, "quality_score": 66.7, "errors": [error], "preview": [{"row": 2, "status": "valid", "values": {"sku": "WF-2601", "product_name": "轻量短款羽绒服", "price": "399", "cost": "210"}, "errors": []}, {"row": 3, "status": "error", "values": {"sku": "WF-2602", "product_name": "加厚连帽羽绒服", "price": "599", "cost": ""}, "errors": [error]}, {"row": 4, "status": "valid", "values": {"sku": "WF-2603", "product_name": "短款面包羽绒服", "price": "459", "cost": "240"}, "errors": []}]}
-    dataset = {"id": "ds_e2e_1", "name": "冬季试点真实数据", "pack_id": "apparel", "file_name": "winter_products_upload.csv", "row_count": 3, "valid_count": 2, "error_count": 1, "quality_score": 66.7, "created_by": "运营-小张", "created_at": "2026-12-24T19:20:00+00:00", "selection_files": ["dataset_ds_e2e_1_价格表.csv", "dataset_ds_e2e_1_供应商报价.csv"]}
+    preview = {"upload_id": "a" * 32, "file_name": "winter_products_upload.csv", "pack_id": "apparel", "headers": headers, "sample_rows": [["WF-2601", "轻量短款羽绒服"]], "mapping": mapping, "fields": fields, "required_fields": ["sku", "product_name", "price", "cost", "category", "channel", "supplier", "lead_time_days"], "kind": "product", "kind_label": "商品主数据", "missing_required": [], "mapping_errors": [], "row_count": 3, "valid_count": 2, "invalid_count": 1, "error_count": 1, "quality_score": 66.7, "errors": [error], "preview": [{"row": 2, "status": "valid", "values": {"sku": "WF-2601", "product_name": "轻量短款羽绒服", "price": "399", "cost": "210"}, "errors": []}, {"row": 3, "status": "error", "values": {"sku": "WF-2602", "product_name": "加厚连帽羽绒服", "price": "599", "cost": ""}, "errors": [error]}, {"row": 4, "status": "valid", "values": {"sku": "WF-2603", "product_name": "短款面包羽绒服", "price": "459", "cost": "240"}, "errors": []}]}
+    dataset = {"id": "ds_e2e_1", "name": "冬季试点真实数据", "pack_id": "apparel", "file_name": "winter_products_upload.csv", "row_count": 3, "valid_count": 2, "error_count": 1, "quality_score": 66.7, "created_by": "运营-小张", "created_at": "2026-12-24T19:20:00+00:00", "selection_files": ["dataset_ds_e2e_1_价格表.csv", "dataset_ds_e2e_1_供应商报价.csv"], "kind": "product", "kind_label": "商品主数据", "version": 1, "lineage_id": "ds_e2e_1", "is_latest": True}
     summary = {**_case_summary("selection_dataset_case"), "dataset_id": "ds_e2e_1", "dataset_name": "冬季试点真实数据", "dataset": {"id": "ds_e2e_1", "name": "冬季试点真实数据", "row_count": 3, "valid_count": 2, "quality_score": 66.7, "file_name": "winter_products_upload.csv"}}
     detail = {**summary, "handoff": None, "handoffs": [], "approvals": [], "timeline": [], "comments": [], "reminders": [], "evidence": [], "workflows": []}
     selection_task = {"id": "task_dataset_1", "status": "waiting_confirmation", "workflow_id": "selection_dataset_case", "message": "选品任务已执行"}
@@ -694,12 +695,12 @@ def test_real_csv_upload_mapping_error_preview_import_and_case_provenance(page: 
             route.fulfill(status=200, content_type="application/json", body=json.dumps({"dataset": dataset}, ensure_ascii=False))
 
     def start_selection(route):
-        assert route.request.url.endswith("/ds_e2e_1/selection")
+        assert route.request.url.endswith("/api/data-imports/selection")
         route.fulfill(status=200, content_type="application/json", body=json.dumps({"task": selection_task, "plan": {"skill_id": "selection"}, "dataset": dataset}, ensure_ascii=False))
 
     page.route("**/api/data-imports", data_list)
     page.route("**/api/data-imports/preview", lambda route: route.fulfill(status=200, content_type="application/json", body=json.dumps(preview, ensure_ascii=False)))
-    page.route("**/api/data-imports/ds_e2e_1/selection", start_selection)
+    page.route("**/api/data-imports/selection", start_selection)
     page.route("**/api/cases?scope=*", lambda route: route.fulfill(status=200, content_type="application/json", body=json.dumps({"cases": [summary], "summary": {"mine": 1, "overdue": 0, "open": 1, "completed": 0, "total": 1}, "role": "operator", "scope": "all"}, ensure_ascii=False)))
     page.route("**/api/cases/selection_dataset_case", lambda route: route.fulfill(status=200, content_type="application/json", body=json.dumps(detail, ensure_ascii=False)))
     page.route("**/api/cases/mentionable-users", lambda route: route.fulfill(status=200, content_type="application/json", body='{"users": []}'))
@@ -716,6 +717,8 @@ def test_real_csv_upload_mapping_error_preview_import_and_case_provenance(page: 
     expect(page.get_by_text("已导入「冬季试点真实数据」，2 条有效数据可用于选品", exact=False)).to_be_visible(timeout=20_000)
     expect(page.locator(".data-table tbody tr")).to_have_count(1)
     page.get_by_role("button", name="发起选品", exact=True).click()
+    expect(page.locator(".ant-modal-title")).to_contain_text("组合数据集发起选品")
+    page.get_by_role("button", name="用所选数据集发起选品", exact=True).click()
     expect(page.locator(".case-dataset-card")).to_contain_text("冬季试点真实数据", timeout=20_000)
     expect(page.locator(".case-dataset-card")).to_contain_text("66.7%")
     assert import_bodies and import_bodies[-1]["name"] == "冬季试点真实数据" and import_bodies[-1]["mapping"]["cost"] == "成本价"

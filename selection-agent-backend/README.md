@@ -36,7 +36,7 @@
 | 角色登录与权限 | 同一后端、HttpOnly Cookie 会话、角色/动作权限；运营/上新/主决策/管理员四类工作台；默认演示账号仅用于本地 |
 | 选品到上新交接 | 主决策审批选品后自动生成 handoff 任务；上新岗接手并生成上新工作流；运营不执行上架 |
 | 主决策管理 | 全局工作流/报告/审批查看、催办提醒、任务优先级、只读管理 Agent 对话 |
-| 测试与评测 | 211 个 pytest（含角色登录、权限、交接、催办、审批、市场、用量、真实 tool-calling、会话记忆、平台库、队列/调度、审计、竞品监控、自动化任务、Agent 总览和 SSE 等）+ 18 条选品评测 + 10 条 Copilot 评测 |
+| 测试与评测 | 214 个 pytest（含角色登录、权限、交接、催办、审批、市场、用量、真实 tool-calling、会话记忆、平台库、队列/调度、审计、竞品监控、自动化任务、Agent 总览和 SSE 等）+ 18 条选品评测 + 10 条 Copilot 评测 |
 
 ---
 
@@ -121,7 +121,7 @@ DB_ROW_LIMIT=5000
 
 ```bash
 cd backend
-python -m pytest tests -q          # 211 个单元/集成测试（固定 mock 模式，不调真实 API）
+python -m pytest tests -q          # 214 个单元/集成测试（固定 mock 模式，不调真实 API）
 python -m tests.eval.run_eval      # 18 条迷你评测集，输出 runs/eval/eval_report.json
 python -m app.scripts.export_handoff --run-json runs/<session>.json --out runs/handoff
 ```

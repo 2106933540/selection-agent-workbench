@@ -134,3 +134,5 @@
 .case-dataset-info small { color: #8195ad; font-size: 10px; }
 .case-dataset-info > div:last-child { display: flex; align-items: baseline; gap: 5px; color: #8095ad; font-size: 10px; }
 .case-dataset-info > div:last-child b { color: #2e659e; font-size: 17px; }
+.case-lineage-link { margin-left: 7px; padding: 0; border: 0; background: none; color: #3d70cf; cursor: pointer; font-size: 10px; text-decoration: underline; }
+.case-lineage-modal { display: flex; flex-direction: column; gap: 8px; }

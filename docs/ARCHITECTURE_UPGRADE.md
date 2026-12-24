@@ -234,10 +234,18 @@ OTEL_EXPORTER_OTLP_ENDPOINT=
 - `AssistantRunner._selection_run` 将 `dataset_id/name/row_count/quality_score` 写入 selection workflow context；Case 读模型返回 `dataset`，队列/详情展示源文件、有效行和质量，Case 摘要只保留第一段结论（长 Markdown 全文留在关联工作流）。
 - 新增“数据接入”页：模板下载、真实上传、映射、错误与有效行预览、数据集列表/详情和一键发起选品；运营可上传，主决策/管理员只读查看，后端仍按 `selection:run` 校验。
 
+## 12. 真实数据接入的五项深化
+
+- 独立反馈类型：`review` / `return_reason` 使用独立字段映射与校验，生成 `评论摘录.csv` / `退货原因.csv`；可启动真实客服归因任务，也可与商品主数据组合进入同一选品。
+- 组合选品：`POST /api/data-imports/selection` 接收多个 dataset_ids，至少一个商品主数据，可选评价/退货原因；文件列表合并后交给现有 Selection Agent，Case 保存 dataset_ids 与 datasets 列表，显示所有来源。
+- 版本：`kind/lineage_id/version` 迁移 `f1b2c3d4e5f6`；同一 family 重导新版本不覆盖旧文件/旧 Case，详情返回版本历史；引用历史从 Case 的 dataset_ids 反查。
+- 血缘：有效行保留 `source_row`；`lineage_metrics` 为毛利率给出公式、源数据集/版本、原始行号、售价、成本与计算值，Case 详情可点击“追溯原始行”；报告缺少毛利率时从已校验数据集回退。
+- 行业包策略：商品主数据必填字段为 base + 行业包追加，服装加入类目/平台/供应商/交期；美妆与 3C 追加合规报告，3C 追加起订量；`requirements`/预览返回字段策略，缺失必填映射阻止导入。
+
 ## 验证
 
 ```text
-backend pytest：211 passed
+backend pytest：214 passed
 browser Playwright：25 passed
 frontend tsc -b：通过
 frontend vite build：通过

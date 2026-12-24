@@ -196,6 +196,9 @@ def _build_case(
         title = str(root.get("title") or "市场对比")
     tasks_for_case = [task for task in tasks if str(task.workflow_id or "") in workflow_ids]
     dataset_id = str(_dict((selection or root).get("context")).get("dataset_id") or "")
+    dataset_ids = [str(item) for item in _dict((selection or root).get("context")).get("dataset_ids") or [] if item]
+    if dataset_id and dataset_id not in dataset_ids:
+        dataset_ids.insert(0, dataset_id)
     evidence_count = sum(len(item.get("evidence") or []) for item in (selection, listing, review, market) if item)
     artifact_count = sum(len(item.get("artifacts") or []) for item in (selection, listing, review, market) if item)
     pending_approvals = []
@@ -256,8 +259,27 @@ def _build_case(
         "dataset_id": dataset_id or None,
         "dataset_name": str(_dict((selection or root).get("context")).get("dataset_name") or ""),
         "dataset": None,
+        "dataset_ids": dataset_ids,
+        "datasets": [],
         "tasks": [_task_item(task) for task in tasks_for_case],
     }
+
+
+def _enrich_dataset_source(item: dict[str, Any], org: str, policy: dict[str, Any]) -> None:
+    ids = item.get("dataset_ids") or ([item["dataset_id"]] if item.get("dataset_id") else [])
+    ids = [str(value) for value in ids if value]
+    item["dataset_ids"] = ids
+    item["datasets"] = [dataset for dataset in (dataset_service.dataset_for_case(org, value) for value in ids) if dataset]
+    product = next((dataset for dataset in item["datasets"] if dataset.get("kind") == "product"), None)
+    item["dataset"] = product or (item["datasets"][0] if item["datasets"] else None)
+    item["dataset_name"] = item["dataset"]["name"] if item["dataset"] else ""
+    if ids and item.get("key_metrics", {}).get("gross_margin_rate") is None:
+        values = dataset_service.metric_values(org, ids)
+        margin = values.get("gross_margin_rate")
+        if margin is not None:
+            item["key_metrics"]["gross_margin_rate"] = margin
+            item["policy_checks"] = case_policy.policy_checks(item["key_metrics"], policy)
+            item["policy_status"] = case_policy.policy_status(item["policy_checks"])
 
 
 def list_cases(user: dict[str, Any], *, scope: str = "mine") -> dict[str, Any]:
@@ -311,8 +333,7 @@ def list_cases(user: dict[str, Any], *, scope: str = "mine") -> dict[str, Any]:
             cases.append(_build_case("review", selection=None, selection_handoff=None, listing=None, review=item, market=None, all_handoffs=by_selection, tasks=tasks, policy=policy))
     user_id = str(user.get("id") or user.get("username") or "")
     for item in cases:
-        if item.get("dataset_id"):
-            item["dataset"] = dataset_service.dataset_for_case(org, str(item["dataset_id"]))
+        _enrich_dataset_source(item, org, policy)
         item["my_action"] = bool(item.get("next_role") == user.get("role"))
         item["comment_count"] = len(comments.get(item["id"], []))
         item["mentions_me"] = sum(1 for comment in comments.get(item["id"], []) if comment.get("author_id") != user_id and any(mention.get("id") == user_id for mention in comment.get("mentions") or []))
@@ -364,8 +385,8 @@ def get_case(case_id: str, user: dict[str, Any]) -> dict[str, Any] | None:
         "selection" if selection else ("listing" if kind == "listing" else ("market" if kind == "market_comparison" else "review")),
         selection=selection, selection_handoff=handoff, listing=listing, review=review, market=market, all_handoffs={case_id: handoff} if handoff else {}, tasks=tasks, policy=policy,
     )
-    if built.get("dataset_id"):
-        built["dataset"] = dataset_service.dataset_for_case(org, str(built["dataset_id"]))
+    _enrich_dataset_source(built, org, policy)
+    built["lineage"] = dataset_service.lineage_metrics(org, built.get("dataset_ids") or [])
     built["my_action"] = bool(built.get("next_role") == user.get("role"))
     linked = [item for item in (selection, listing, review, market) if item]
     evidence = []

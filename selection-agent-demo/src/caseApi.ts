@@ -62,7 +62,9 @@ export type CaseSummary = {
   policy_checks: PolicyCheck[]
   dataset_id: string | null
   dataset_name: string
-  dataset: { id: string; name: string; row_count: number; valid_count: number; quality_score: number; file_name: string } | null
+  dataset: { id: string; name: string; kind?: string; kind_label?: string; version?: number; row_count: number; valid_count: number; quality_score: number; file_name: string } | null
+  datasets: { id: string; name: string; kind: string; kind_label: string; version: number; lineage_id: string; row_count: number; valid_count: number; quality_score: number; file_name: string }[]
+  dataset_ids: string[]
 }
 
 export type PolicyCheck = {
@@ -122,6 +124,7 @@ export type CaseDetail = CaseSummary & {
   workflows: { id: string; type: string; title: string; status: string; current_step: string; sku: string; created_at: string; updated_at: string }[]
   comments: CaseComment[]
   reminders: CaseReminder[]
+  lineage?: { gross_margin_rate?: { label: string; value: number | null; formula: string; status: string; sources: { dataset_id: string; dataset_name: string; dataset_version: number; row: number; sku: string; price: number; cost: number; computed: number; field: string }[] } }
 }
 
 async function request<T>(path: string): Promise<T> {
