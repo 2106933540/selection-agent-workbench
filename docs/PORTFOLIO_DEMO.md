@@ -1,5 +1,7 @@
 # 作品集演示脚本（约 5 分钟）
 
+> 4 分钟面试演示与追问回答见 [DEMO_GUIDE.md](DEMO_GUIDE.md)。
+
 ## 演示准备
 
 - 启动本机后端和前端；确认前端右上角显示“本机服务已连接”。
@@ -20,7 +22,7 @@
 
 - 选品 Agent 的确定性流水线把模型规划/表达与可复现的业务计算分开；市场对比先归一化导入 CSV，再让 LLM 只表达确定性指标；上新把同一选品结论继续转换为清单、内容草案和合规预审，再进入审批和复盘。
 - 运营建议以草案形式展示，审批和任务由用户确认后保存；工作流、审批、证据与用量进入统一 SQLite 存储；上新的 Content Creator 优先真实模型，Mock/失败时使用规则草案。
-- 数据契约已升级为 SQLite：Product / Material / Task / AgentRun / Feedback 与 Workflow / Artifact / Approval / Evidence 同库，旧的 JSON 工作区首次读取时迁移；仍不是完整多租户权限系统。
+- 数据契约已升级为 SQLite：Product / Material / Task / AgentRun / Feedback 与 Workflow / Artifact / Approval / Evidence 同库，旧的 JSON 工作区首次读取时迁移；已具备组织范围、可编辑角色权限矩阵和账号生命周期；生产账号仍由 OIDC/SSO 提供。
 - CSV 脱敏、渠道检查项和合规规则均为合成演示规则，不能替代正式平台规范；市场对比的导入样本也不代表平台全量。
 
 ## 已知边界
@@ -31,11 +33,11 @@
 
 ## 角色演示顺序
 
-1. 运营账号登录，进入运营工作台，运行选品并查看结果总结图表。
-2. 主决策账号登录，查看管理总览和待审批，审批选品结论。
+1. 管理员登录，进入数据接入治理数据集；运营账号登录，从数据目录选择已校验数据发起选品并查看来源与血缘。
+2. 老板 / 决策账号登录，查看管理总览和待审批，审批选品结论并管理业务策略。
 3. 系统自动生成上新交接，上新账号登录并接手。
-4. 上新账号生成上新方案；主决策审批上新；管理员配置连接器并按规则发布。
-5. 上线后查看复盘，主决策在管理总览查看全局结果。
+4. 上新账号生成上新方案；主决策审批上新；管理员只管理连接器配置；审批通过后由上新执行发布。
+5. 上线后查看复盘，老板 / 决策在管理总览查看全局结果。
 
 
 ## 自动化与管理 Agent 演示补充
@@ -72,7 +74,7 @@
 
 ## 平台工程演示
 
-1. 主决策打开“审计日志”，按 `copilot.chat` / `workflow.approval.decide` 等动作筛选，展开 detail 查看工具和动作，并核对 request id。
+1. 管理员或老板 / 决策打开“审计日志”；管理员可多选后确认批量删除，老板只读，按 `copilot.chat` / `workflow.approval.decide` 等动作筛选，展开 detail 查看工具和动作，并核对 request id。
 2. 运行 `python -m app.scheduler --once` 和 `python -m app.worker --drain`，在 `/api/jobs` 看到 `sla_escalation` 任务由独立进程完成。
 3. 运行 `python -m app.copilot_eval --mode live`，查看 10 条用例的工具选择、动作安全、groundedness、延迟和 token 报告。
 4. 如需 PostgreSQL，设置 `PLATFORM_DATABASE_URL` 后执行 `python -m alembic upgrade head`。

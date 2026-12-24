@@ -1,5 +1,9 @@
 # 商品运营 Agent 工作台
 
+![backend tests](https://img.shields.io/badge/backend%20tests-224%20passed-brightgreen) ![browser regressions](https://img.shields.io/badge/browser%20regressions-28%20passed-brightgreen)
+
+**[4 分钟演示脚本](docs/DEMO_GUIDE.md)** · [能力边界](docs/LIMITATIONS.md) · [GitHub 发布清单](docs/GITHUB_RELEASE.md) · [生产运行手册](docs/GOLIVE_RUNBOOK.md)
+
 一个面向电商商品运营的多行业本机优先 Agent 作品集项目，内置服装、美妆个护、3C 数码和通用四个行业包。前端以同一个后端、按岗位区分的工作台组织运营、上新、主决策和管理员工作；后端提供选品 Agent 流水线、Listing Planner / Content Creator / Compliance Reviewer 上新工作流、统一工作流/审批/证据存储、本机运营工作区 API 与只读数据源。
 
 > 当前是作品集 MVP：领域对话需要真实模型配置；工作区、工作流、审批、证据、审计、任务队列、调度租约、Copilot 会话记忆和评测记录已统一到 SQLAlchemy + Alembic 管理的平台库（默认 SQLite，可切 PostgreSQL）。旧 `ops_workspace.json` 仍会自动迁移，旧 `workflows.sqlite3` 用 `python -m app.legacy_migration` 幂等复制。外部发布/客服/竞品连接器默认关闭，规则包默认标记为未官方校验；演示页面、合成样例和规则示例不代表淘宝/京东当前完整平台规范。
@@ -131,8 +135,8 @@ FastAPI 本机运营工作区 API
 | 运营（第二人） | `operator2` | `operator123` | 运营工作台，用于改派验证 |
 | 上新专员 | `listing` | `listing123` | 上新工作台 |
 | 上新专员（第二人） | `listing2` | `listing123` | 上新工作台，用于改派验证 |
-| 主决策 | `manager` | `manager123` | 管理总览 / 审批 |
-| 管理员 | `admin` | `admin123` | 管理总览 / 连接器 |
+| 老板 / 决策 | `manager` | `manager123` | 我的工作 / 审批 / 业务策略 |
+| 管理员 | `admin` | `admin123` | 数据接入 / 用户与权限 / 审计 / 系统配置 |
 
 登录后前端通过 HttpOnly Cookie 访问同一后端。`AUTH_DISABLED=1` 只用于自动化测试；不要在生产环境开启。部署时务必替换 `AUTH_SECRET`。
 
@@ -158,6 +162,7 @@ cd selection-agent-backend/backend
 python -m pip install -r requirements.txt
 Copy-Item .env.example .env    # macOS/Linux 使用 cp .env.example .env
 python -m alembic upgrade head
+python -m app.case_seed          # 新库首次加入演示 Case（幂等）
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
@@ -271,7 +276,7 @@ python -m app.legacy_migration --source runs/workflows.sqlite3
 7. 在“连接器”查看发布网关、客服 feed 和竞品 feed 状态；发布、客服 feed 和竞品 feed 均需配置环境变量后才会真正外联。
 8. 当前限制：真实平台发布需要官方规则包和平台/网关凭证；客服 feed 默认关闭且只做基础模式脱敏。
 
-总体大纲见 [docs/PRODUCT_OUTLINE.md](docs/PRODUCT_OUTLINE.md)，完整讲解稿见 [docs/PORTFOLIO_DEMO.md](docs/PORTFOLIO_DEMO.md)，视觉系统见 [docs/UI_DESIGN_SYSTEM.md](docs/UI_DESIGN_SYSTEM.md)，行业包开发说明见 [docs/INDUSTRY_PACKS.md](docs/INDUSTRY_PACKS.md)，市场 CSV 导入说明见 [docs/MARKET_CSV_IMPORT.md](docs/MARKET_CSV_IMPORT.md)，外部连接器与规则校验说明见 [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md)，公开展示安全检查见 [docs/LOCAL_SECURITY_REVIEW.md](docs/LOCAL_SECURITY_REVIEW.md)。
+演示脚本见 [docs/DEMO_GUIDE.md](docs/DEMO_GUIDE.md)，能力边界见 [docs/LIMITATIONS.md](docs/LIMITATIONS.md)。总体大纲见 [docs/PRODUCT_OUTLINE.md](docs/PRODUCT_OUTLINE.md)，完整讲解稿见 [docs/PORTFOLIO_DEMO.md](docs/PORTFOLIO_DEMO.md)，视觉系统见 [docs/UI_DESIGN_SYSTEM.md](docs/UI_DESIGN_SYSTEM.md)，行业包开发说明见 [docs/INDUSTRY_PACKS.md](docs/INDUSTRY_PACKS.md)，市场 CSV 导入说明见 [docs/MARKET_CSV_IMPORT.md](docs/MARKET_CSV_IMPORT.md)，外部连接器与规则校验说明见 [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md)，公开展示安全检查见 [docs/LOCAL_SECURITY_REVIEW.md](docs/LOCAL_SECURITY_REVIEW.md)。
 
 ## 数据与隐私
 
@@ -334,3 +339,7 @@ selection-agent-backend/  选品 Agent 后端、运营工作区 API 与测试
 selection-agent-demo/     React 多岗位运营工作台
 docs/                     产品大纲、演示脚本、设计系统与安全检查
 ```
+
+## License
+
+[MIT](LICENSE) © 2026 Selection Agent Workbench Contributors.
