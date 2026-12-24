@@ -159,3 +159,50 @@ def test_dataset_reimport_creates_version_and_keeps_old_family_history():
     assert latest["is_latest"] is True and latest["rows"][1]["sku"] == "DS-102"
     listed = client.get("/api/data-imports").json()["datasets"]
     assert next(item for item in listed if item["id"] == first["id"])["is_latest"] is False
+
+def _preview_for(csv_text: str, pack_id: str, kind: str = "product"):
+    return client.post("/api/data-imports/preview", files={"file": ("pack.csv", csv_text.encode("utf-8"), "text/csv")}, data={"pack_id": pack_id, "kind": kind}).json()
+
+
+def test_beauty_and_electronics_pack_requirements_escalation():
+    base = "sku,商品名称,类目,活动价,成本价,平台,供应商,交期天数\nB-1,精华液,美妆,399,180,天猫,某供应商,10\n"
+    beauty = _preview_for(base, "beauty")
+    assert "合规报告" in beauty["missing_required"]
+    assert beauty["valid_count"] == 0
+    beauty_ok = _preview_for("sku,商品名称,类目,活动价,成本价,平台,供应商,交期天数,合规报告\nB-1,精华液,美妆,399,180,天猫,某供应商,10,备案齐全\n", "beauty")
+    assert beauty_ok["missing_required"] == [] and beauty_ok["valid_count"] == 1
+    electronics = _preview_for(base.replace("精华液,美妆", "蓝牙耳机,3C数码"), "electronics")
+    assert "合规报告" in electronics["missing_required"] and "起订量" in electronics["missing_required"]
+    electronics_ok = _preview_for("sku,商品名称,类目,活动价,成本价,平台,供应商,交期天数,合规报告,起订量\nE-1,蓝牙耳机,3C数码,399,180,京东,某供应商,10,3C证书,500\n", "electronics")
+    assert electronics_ok["missing_required"] == [] and electronics_ok["valid_count"] == 1
+
+
+def test_reimport_does_not_rewrite_existing_case_version_or_files():
+    preview = _preview(GOOD_CSV, "stability_v1.csv").json()
+    first = client.post("/api/data-imports", json={"upload_id": preview["upload_id"], "name": "版本稳定性验证", "mapping": preview["mapping"]}).json()["dataset"]
+    old_files = {name: (SAMPLE_DIR / name).read_bytes() for name in first["selection_files"]}
+    started = client.post(f"/api/data-imports/{first['id']}/selection")
+    assert started.status_code == 200, started.text
+    case_id = started.json()["task"]["workflow_id"]
+    old_case = client.get(f"/api/cases/{case_id}").json()
+    assert old_case["dataset_ids"] == [first["id"]]
+    assert old_case["datasets"][0]["version"] == 1
+    v2_preview = _preview(GOOD_CSV.replace("DS-101,加绒连帽卫衣", "DS-102,重导后升级卫衣"), "stability_v2.csv").json()
+    second = client.post("/api/data-imports", json={"upload_id": v2_preview["upload_id"], "name": "版本稳定性验证", "mapping": v2_preview["mapping"], "family_id": first["id"]}).json()["dataset"]
+    assert second["version"] == 2 and second["lineage_id"] == first["lineage_id"]
+    assert {name: (SAMPLE_DIR / name).read_bytes() for name in first["selection_files"]} == old_files
+    assert client.get(f"/api/cases/{case_id}").json()["dataset_ids"] == [first["id"]]
+    old_refs = client.get(f"/api/data-imports/{first['id']}").json()["references"]
+    assert any(item["id"] == case_id for item in old_refs)
+    new_refs = client.get(f"/api/data-imports/{second['id']}").json()["references"]
+    assert not any(item["id"] == case_id for item in new_refs)
+
+def test_return_reason_dataset_generates_aggregated_return_file():
+    csv = "sku,销量,退货数,主要退货原因\nDS-100,180,22,尺码偏小\nDS-100,180,18,面料起球\nDS-101,120,9,色差\n"
+    preview = _preview_for(csv, "apparel", "return_reason")
+    assert preview["kind"] == "return_reason" and preview["missing_required"] == [] and preview["valid_count"] == 3
+    imported = client.post("/api/data-imports", json={"upload_id": preview["upload_id"], "name": "真实退货原因", "mapping": preview["mapping"]}).json()["dataset"]
+    assert imported["selection_files"][0].endswith("退货原因.csv")
+    text = (SAMPLE_DIR / imported["selection_files"][0]).read_text(encoding="utf-8-sig")
+    assert "DS-100,180,40,尺码偏小;面料起球" in text
+    assert "DS-101,120,9,色差" in text

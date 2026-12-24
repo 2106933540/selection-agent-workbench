@@ -192,7 +192,7 @@ python -m compileall -q app
 python -m pytest -q
 ```
 
-后端测试固定使用 Mock 模式；当前共 214 个后端测试，另有 25 个浏览器回归用例。Copilot 评测另有 10 条用例（`--mode mock` 验证链路，`--mode live` 用真实模型）。合成样本在 `selection-agent-backend/backend/app/data/samples`，缺失样本会导致选品流水线测试失败。
+后端测试固定使用 Mock 模式；当前共 217 个后端测试，另有 25 个浏览器回归用例。Copilot 评测另有 10 条用例（`--mode mock` 验证链路，`--mode live` 用真实模型）。合成样本在 `selection-agent-backend/backend/app/data/samples`，缺失样本会导致选品流水线测试失败。
 
 平台库迁移和独立进程命令：
 
