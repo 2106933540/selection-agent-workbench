@@ -2,7 +2,7 @@ import type { AuthUser } from './authApi'
 import type { IconName } from './icons'
 
 export type Domain = 'selection' | 'listing' | 'voice' | 'general'
-export type Page = Domain | 'home' | 'management' | 'workspace' | 'market' | 'approvals' | 'review' | 'more'
+export type Page = Domain | 'home' | 'management' | 'workspace' | 'market' | 'approvals' | 'review' | 'audit' | 'more'
 export type Tab = 'chat' | 'result' | 'evidence' | 'collab' | 'run'
 export type RoleCard = { name: string; role: string; stage: string; color?: string; desc: string; tools?: string }
 
@@ -38,12 +38,16 @@ export const roleNavigation: Record<AuthUser['role'], { primary: NavModule[]; se
     ],
     secondary: [
       { id: 'review', label: '上线复盘', icon: 'review' },
+      { id: 'audit', label: '审计日志', icon: 'approvals' },
       { id: 'more', label: '更多', icon: 'more' },
     ],
   },
   admin: {
     primary: [{ id: 'management', label: '管理总览', icon: 'management' }],
-    secondary: [{ id: 'more', label: '更多', icon: 'more' }],
+    secondary: [
+      { id: 'audit', label: '审计日志', icon: 'approvals' },
+      { id: 'more', label: '更多', icon: 'more' },
+    ],
   },
 }
 export const tabItems: { id: Tab; label: string }[] = [
@@ -64,6 +68,7 @@ export const pageLabels: Record<Page, string> = {
   market: '市场对比',
   approvals: '审批队列',
   review: '上线复盘',
+  audit: '审计日志',
   more: '更多',
 }
 export const pageDescriptions: Record<Page, string> = {
@@ -77,6 +82,7 @@ export const pageDescriptions: Record<Page, string> = {
   market: '官方导出 CSV 一键对比两个关键词/款式',
   approvals: '人工审批 / 审批 diff / 工作流回放',
   review: '基线 vs 实际 / 复盘发现 / 规则建议',
+  audit: '登录、Copilot、审批、确认、交接和 SLA 的动作追溯',
   more: '路线图与实验能力',
 }
 export const pageIcons: Record<Page, IconName> = {
@@ -90,6 +96,7 @@ export const pageIcons: Record<Page, IconName> = {
   market: 'market',
   approvals: 'approvals',
   review: 'review',
+  audit: 'approvals',
   more: 'more',
 }
 export const ROLE_CARDS: Record<'selection' | 'listing', RoleCard[]> = {

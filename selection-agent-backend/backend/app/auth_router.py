@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 
 from app import auth
+from app.audit import record_audit
 from app.config import settings
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -24,6 +25,7 @@ def login(payload: LoginRequest, response: Response) -> dict:
     if not user:
         raise HTTPException(status_code=401, detail="账号或密码不正确")
     token = auth.create_session_token(user)
+    record_audit("auth.login", user=user, resource_type="session", resource_id=user.get("id", ""), detail={"role": user.get("role"), "mode": settings.auth_mode})
     response.set_cookie(
         key=auth.SESSION_COOKIE,
         value=token,
@@ -37,7 +39,9 @@ def login(payload: LoginRequest, response: Response) -> dict:
 
 
 @router.post("/logout")
-def logout(response: Response) -> dict:
+def logout(response: Response, user: dict | None = Depends(auth.get_optional_user)) -> dict:
+    if user:
+        record_audit("auth.logout", user=user, resource_type="session", resource_id=user.get("id", ""))
     response.delete_cookie(auth.SESSION_COOKIE, path="/")
     if settings.auth_mode == "proxy":
         return {"ok": True, "logout_url": settings.auth_proxy_logout_url}

@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from app import auth, escalation
+from app.audit import record_audit
 from app.auth import get_current_user, require_permission
 from app.config import settings
 from app.llm import ChatMessage, get_llm_client
@@ -97,6 +98,7 @@ def escalate(payload: EscalationRequest | None = None, user: dict = Depends(requ
     result["actor"] = user.get("name") or user.get("username") or "manager"
     if payload and payload.note:
         result["note"] = payload.note
+    record_audit("sla.escalation", user=user, resource_type="sla", resource_id="manual", detail={"created": len(result.get("created") or [])})
     return result
 
 
@@ -128,6 +130,7 @@ def create_reminder(payload: ReminderRequest, user: dict = Depends(require_permi
         created_by=str(user.get("name") or user.get("username") or "manager"),
         due_at=payload.due_at,
     )
+    record_audit("reminder.create", user=user, resource_type="reminder", resource_id=item.get("id", ""), detail={"workflow_id": payload.workflow_id, "target_role": target_role, "level": payload.level})
     return {"reminder": item}
 
 
@@ -151,9 +154,11 @@ def ack_reminder(reminder_id: str, user: dict = Depends(get_current_user)) -> di
         if target.get("target_role") != user.get("role") or (target.get("target_user") and target.get("target_user") != user.get("username")):
             raise HTTPException(status_code=403, detail="这条催办不属于当前岗位")
     try:
-        return {"reminder": store.ack_reminder(reminder_id, str(user.get("name") or user.get("username") or ""))}
+        item = store.ack_reminder(reminder_id, str(user.get("name") or user.get("username") or ""))
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="催办不存在") from exc
+    record_audit("reminder.ack", user=user, resource_type="reminder", resource_id=reminder_id)
+    return {"reminder": item}
 
 
 @router.get("/team")
@@ -205,6 +210,7 @@ def reassign_handoff(handoff_id: str, payload: ReassignRequest, user: dict = Dep
         {"handoff_id": handoff_id, "assignee": target["username"], "assignee_name": target["name"],
          "note": payload.note, "actor": user.get("name") or user.get("username") or ""},
     )
+    record_audit("handoff.reassign", user=user, resource_type="handoff", resource_id=handoff_id, detail={"assignee": target["username"], "note": payload.note})
     return {"handoff": item}
 
 
@@ -229,6 +235,7 @@ def handoff_priority(handoff_id: str, payload: HandoffPriorityRequest, user: dic
             {"handoff_id": handoff_id, "priority": payload.priority, "due_at": payload.due_at,
              "actor": user.get("name") or user.get("username") or ""},
         )
+    record_audit("handoff.prioritize", user=user, resource_type="handoff", resource_id=handoff_id, detail={"priority": payload.priority, "due_at": payload.due_at})
     return {"handoff": item}
 
 
@@ -404,6 +411,10 @@ def management_chat(payload: ManagementChatRequest, user: dict = Depends(require
     """管理对话：回答进度，并可执行明确的催办、改派、升级指令；不自动审批或发布。"""
     command = _agent_command(payload.message, user)
     if command:
+        record_audit("management.command", user=user, resource_type="management", resource_id="agent-chat", detail={
+            "message": payload.message[:200],
+            "actions": [item.get("type") for item in (command.get("actions") or [])],
+        })
         return command
     overview = _overview()
     compact = {

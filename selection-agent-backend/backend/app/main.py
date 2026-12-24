@@ -18,9 +18,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 
-from app import escalation, industry
+from app import escalation, industry, platform_db
 from app.auth import get_current_user, organization_ids, require_permission, validate_auth_settings
 from app.auth_router import router as auth_router
+from app.audit_router import router as audit_router
+from app.jobs_router import router as jobs_router
+from app.observability import setup_observability
 from app.agent.loop import AgentRunner
 from app.workbench_helpers import build_agent_suggestions, fork_state_for_recalc
 from app.config import SAMPLE_DIR, settings
@@ -50,8 +53,10 @@ scenario = load_scenario()
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     """后台 SLA 巡检：只写提醒，不执行审批、发布或规则变更。"""
+    if settings.environment != "production":
+        platform_db.create_all()
     task: asyncio.Task[Any] | None = None
-    if settings.auto_escalation_enabled:
+    if settings.auto_escalation_enabled and settings.sla_scheduler_mode == "inline":
         async def monitor() -> None:
             while True:
                 try:
@@ -89,12 +94,15 @@ app.add_middleware(
 )
 
 app.include_router(auth_router)
+app.include_router(audit_router)
+app.include_router(jobs_router)
 app.include_router(ops_router)
 app.include_router(listing_router)
 app.include_router(workflows_router)
 app.include_router(management_router)
 app.include_router(integrations_router)
 app.include_router(market_router)
+setup_observability(app)
 
 DIRTY_KEYWORDS = ("broken", "unsupported", "dirty", "脏", "缺")
 

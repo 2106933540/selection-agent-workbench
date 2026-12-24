@@ -79,7 +79,7 @@
 - 选品 Agent：手写 ReAct 循环、6 个确定性 Skill（资料解析、信息提取、财务、风险、知识检索、报告）、SSE trace、会话持久化与重放。
 - 路由与聊天：Retrieval/Tool/Hybrid/Chitchat 四路由，聊天编排与 thread 记忆，改参数重算。
 - 运营工作区：材料、任务、客服样本、运行记录 API；统一对话前端已有工作区面板。
-- 工程基础：FastAPI、Pydantic、SQLite、Mock/DeepSeek 双客户端、报告 MD/PDF、151 个后端测试。
+- 工程基础：FastAPI、Pydantic、SQLite、Mock/DeepSeek 双客户端、报告 MD/PDF、168 个后端测试。
 - 前端基础：React/Vite/AntD、历史会话、材料/任务/客服/运行记录、浏览器端 CSV 脱敏。
 
 ### 2.2 最值得补齐的短板
@@ -90,7 +90,7 @@
 | 缺少统一工作流状态与人工审批模型（已补齐） | 已接入 SQLite Workflow/Step/Event/Artifact/Evidence/Approval、审批队列、审批 diff 和状态机；暂停恢复仍可继续强化 | **高**：已证明 HITL 与流程工程能力 | P1 |
 | 产物与证据契约不足（部分补齐） | 已接入 Artifact / Evidence 表和类型化工作流产物；更细粒度引用编号、跨 Agent claim 校验仍待强化 | **高**：证据链条是差异化 | P1 |
 | 上新内容生成与合规审核缺位（已补齐） | 已接入 Listing Planner / Content Creator / Compliance Reviewer；渠道与合规规则仍为演示配置，需按官方规则校准 | **高**：已覆盖“上新管理”演示闭环，后续校准规则与审批 | P1 |
-| 评测停留在单测/固定用例 | 151 个测试主要验证确定性逻辑与接口；缺 Agent 级指标、baseline 对比 | **高**：Agent 岗位越来越看重 eval、回归与模型/提示版本管理 | P0 |
+| 评测已补齐基础链路，仍需基线与持续回归 | 已有 10 条 Copilot 工具调用 live/mock 用例（工具选择、动作安全、groundedness、延迟、token）；但还缺跨模型/提示版本的基线对比和定时回归 | **中**：当前可证明行为边界与评分链路，下一步补模型/提示版本对比 | P1 |
 | 可观测性未产品化（部分补齐） | 已有请求级 token、步骤延迟、估算成本和工作流事件；prompt/model 版本与失败率看板仍可增强 | **中**：已有基础量化能力 | P2 |
 | 前端没有展示选品流水线结果（已补齐） | 已接入结果/证据/运行、审批队列、工作流回放、暂停/恢复/人工接管与批量审批 | 继续强化流程监控与成本归因 | P2 |
 | 数据模型偏演示（已升级） | 已使用 SQLite 存储 Product/Material/Task/AgentRun/Feedback 及 Workflow/Step/Event/Artifact/Evidence/Approval；旧 JSON 自动迁移 | **低**：继续补充多租户/权限与外部审计 | P2 |

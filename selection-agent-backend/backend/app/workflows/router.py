@@ -17,6 +17,7 @@ from app.auth import get_current_user, require_permission
 from app.listing import ListingWorkflowRequest, execute_listing_workflow
 from app import industry
 from app.workflows import store
+from app.audit import record_audit
 from app.workflows.adapters import import_selection_session, persist_listing_result
 from app.workflows.review import ReviewRequest, run_review
 
@@ -85,6 +86,9 @@ def decide_batch(request: BatchApprovalDecision, user: dict = Depends(require_pe
             missing.append(approval_id)
         except ValueError:
             blocked.append(approval_id)
+    record_audit("workflow.approval.batch_decide", user=user, resource_type="approval", resource_id=",".join(request.approval_ids[:10]), detail={
+        "decision": request.decision, "decided": [item.get("id") for item in decided], "missing": missing, "blocked": blocked,
+    })
     return {"decided": decided, "missing": missing, "blocked": blocked}
 
 
@@ -103,6 +107,9 @@ def decide(approval_id: str, decision: ApprovalDecision, user: dict = Depends(re
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     workflow = store.get_workflow(approval["workflow_id"])
+    record_audit("workflow.approval.decide", user=user, resource_type="approval", resource_id=approval_id, detail={
+        "decision": decision.decision, "comment": decision.comment, "workflow_id": approval.get("workflow_id"), "status": approval.get("status"),
+    })
     return {"approval": approval, "workflow": workflow}
 
 
@@ -112,33 +119,39 @@ class WorkflowControl(BaseModel):
 
 
 @router.post("/{workflow_id}/pause")
-def pause(workflow_id: str, control: WorkflowControl, _user: dict = Depends(require_permission("workflow:control"))) -> dict[str, Any]:
+def pause(workflow_id: str, control: WorkflowControl, user: dict = Depends(require_permission("workflow:control"))) -> dict[str, Any]:
     try:
-        return store.pause_workflow(workflow_id, control.actor, control.reason)
+        result = store.pause_workflow(workflow_id, control.actor, control.reason)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="工作流不存在") from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    record_audit("workflow.pause", user=user, resource_type="workflow", resource_id=workflow_id, detail={"reason": control.reason})
+    return result
 
 
 @router.post("/{workflow_id}/resume")
-def resume(workflow_id: str, control: WorkflowControl, _user: dict = Depends(require_permission("workflow:control"))) -> dict[str, Any]:
+def resume(workflow_id: str, control: WorkflowControl, user: dict = Depends(require_permission("workflow:control"))) -> dict[str, Any]:
     try:
-        return store.resume_workflow(workflow_id, control.actor, control.reason)
+        result = store.resume_workflow(workflow_id, control.actor, control.reason)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="工作流不存在") from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    record_audit("workflow.resume", user=user, resource_type="workflow", resource_id=workflow_id, detail={"reason": control.reason})
+    return result
 
 
 @router.post("/{workflow_id}/takeover")
-def takeover(workflow_id: str, control: WorkflowControl, _user: dict = Depends(require_permission("workflow:control"))) -> dict[str, Any]:
+def takeover(workflow_id: str, control: WorkflowControl, user: dict = Depends(require_permission("workflow:control"))) -> dict[str, Any]:
     try:
-        return store.manual_takeover(workflow_id, control.actor, control.reason)
+        result = store.manual_takeover(workflow_id, control.actor, control.reason)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="工作流不存在") from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    record_audit("workflow.takeover", user=user, resource_type="workflow", resource_id=workflow_id, detail={"reason": control.reason})
+    return result
 
 
 @router.get("/handoffs")
@@ -164,6 +177,7 @@ def accept_handoff(handoff_id: str, user: dict = Depends(require_permission("lis
         item = store.accept_handoff(handoff_id, str(user.get("name") or user.get("username") or "listing"), str(user.get("username") or ""))
     except (KeyError, ValueError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    record_audit("handoff.accept", user=user, resource_type="handoff", resource_id=handoff_id, detail={"status": item.get("status"), "assignee": item.get("assignee")})
     return {"handoff": item}
 
 
@@ -198,6 +212,7 @@ def confirm_selection(session_id: str, user: dict = Depends(require_permission("
         raise HTTPException(status_code=404, detail="选品工作流不存在") from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    record_audit("selection.confirm", user=user, resource_type="workflow", resource_id=workflow_id, detail={"status": workflow.get("status")})
     return {"workflow": workflow}
 
 

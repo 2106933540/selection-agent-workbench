@@ -1,41 +1,34 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Card, Empty, Input, Modal, Popover, Segmented, Select, Skeleton, Tag, message } from 'antd'
-import { runSelectionAnalysis, type SelectionTraceEvent } from './selectionApi'
+import { runSelectionAnalysis } from './selectionApi'
 import { runListingWorkflowStream, type ListingWorkflowResult } from './listingApi'
 import { fetchCompetitorSnapshots, fetchIntegrationStatus, publishWorkflow, syncCompetitorSnapshots, syncCustomerFeedback, type IntegrationStatus } from './integrationApi'
 import { runMarketComparison, type MarketComparisonResult } from './marketApi'
 import { fetchIndustryPacks, type IndustryPack } from './industryApi'
 import type { AuthUser } from './authApi'
-const SelectionCharts = lazy(() => import('./charts'))
-const ChatMarkdown = lazy(() => import('./ChatMarkdown'))
 import ThemeSwatches from './ThemeSwatches'
 import AppIcon from './icons'
+import SelectionResultPanel, { type SelectionResult } from './features/selection/SelectionResultPanel'
+import { numText, pctText, riskColor, usageText } from './features/selection/format'
+import VoicePanel, { type Feedback, type VoiceResult } from './features/voice/VoicePanel'
+import DomainChat, { type OpsAction, type OpsMessage, type OpsToolEvent } from './features/chat/DomainChat'
 const ManagementApprovalCard = lazy(() => import('./ManagementApprovalCard'))
 const ManagementHandoffCard = lazy(() => import('./ManagementHandoffCard'))
 const ManagementSlaCard = lazy(() => import('./ManagementSlaCard'))
 const ApprovalQueue = lazy(() => import('./ApprovalQueue'))
 const ManagementWorkflowTable = lazy(() => import('./ManagementWorkflowTable'))
+const AuditPage = lazy(() => import('./AuditPage'))
 import { agents, roleNavigation, tabItems, pageLabels, pageDescriptions, pageIcons, ROLE_CARDS, type Domain, type Page, type Tab } from './appConfig'
 import { acceptHandoff, ackReminder, createReminder, fetchHandoffs, fetchManagementOverview, fetchMyReminders, fetchTeam, reassignHandoff, runEscalation, sendManagementChat, setHandoffPriority, type Handoff, type ManagementOverview, type Reminder, type TeamMember } from './managementApi'
 import { confirmSelection, controlWorkflow, decideApproval, decideApprovalBatch, fetchApprovals, fetchWorkflow, fetchWorkflows, importSelectionWorkflow, runPostLaunchReview, type ApprovalItem, type ReviewResult, type WorkflowRecord, type WorkflowSummary } from './workflowApi'
 
 type ManagementView = 'overview' | 'approvals' | 'handoffs' | 'workflows'
-type OpsAction = { type: string; label: string; description?: string; auto?: boolean; instruction?: string }
-const TOOL_LABELS: Record<string, string> = {
-  get_selection_facts: '读取选品事实',
-  search_knowledge: '检索知识库',
-  propose_ui_action: '生成动作',
-}
-type OpsToolEvent = { name: string; ok?: boolean; summary?: string | null }
-type OpsMessage = { role: 'user' | 'agent'; text: string; actions?: OpsAction[]; tools?: OpsToolEvent[] }
 type OpsThread = { id: string; domain: Domain | null; title: string; messages: OpsMessage[]; updatedAt: number }
 type Task = { id: string; title: string; source: string; sku: string; product_id?: string; source_ids?: string[]; status: '待处理' | '已完成' }
 type MaterialItem = { id?: string; product_id?: string; name: string; source: string; state: '已识别' | '待确认' | '缺失'; detail: string }
-type Feedback = { id: string; kind: '商品评价' | '退货原因' | '咨询记录'; text: string }
 type AgentRun = { id: string; agent: string; status: string; summary: string; created_at: string }
 type CsvDraft = { fileName: string; headers: string[]; rows: string[][]; textColumn: number; idColumn: number }
 type MarketCsvDraft = { fileName: string; headers: string[]; rows: string[][] }
-type SelectionResult = { sessionId: string; status: string; finalAnswer: string; report: Record<string, any>; usage?: Record<string, any>; trace: SelectionTraceEvent[]; inputLabel: string; packId?: string; createdAt: number }
 type ListingResult = ListingWorkflowResult & { createdAt: number }
 
 const TASK_KEY = 'ops-agent.tasks.v1'
@@ -90,29 +83,6 @@ function redact(text: string): string {
 
 function readJson<T>(key: string, fallback: T): T {
   try { const value = JSON.parse(localStorage.getItem(key) ?? 'null'); return value ?? fallback } catch { return fallback }
-}
-
-function pctText(value: unknown): string {
-  return typeof value === 'number' && Number.isFinite(value) ? `${(value * 100).toFixed(1)}%` : '—'
-}
-
-function numText(value: unknown, digits = 0): string {
-  return typeof value === 'number' && Number.isFinite(value) ? value.toFixed(digits) : '—'
-}
-
-function riskColor(level: unknown): string {
-  return level === 'high' ? 'red' : level === 'medium' ? 'gold' : 'green'
-}
-
-function usageText(usage?: Record<string, any>): string {
-  if (!usage) return '未返回用量'
-  const prompt = usage.prompt_tokens
-  const completion = usage.completion_tokens
-  if (prompt == null && completion == null) return '未返回用量'
-  const cost = usage.pricing_configured === false
-    ? '未配置费率'
-    : (usage.cost == null ? '—' : `${usage.cost} ${usage.currency ?? ''}`.trim())
-  return `${Number(prompt ?? 0)} 输入 / ${Number(completion ?? 0)} 输出 · 成本 ${cost}`
 }
 
 function formatValue(value: unknown): string {
@@ -231,7 +201,7 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
   const [feedbackItems, setFeedbackItems] = useState<Feedback[]>(() => readJson('ops-agent.feedback.v1', emptyFeedback))
   const [importKind, setImportKind] = useState<Feedback['kind']>('商品评价')
   const [csvDraft, setCsvDraft] = useState<CsvDraft | null>(null)
-  const [voiceResult, setVoiceResult] = useState<{ sample_count: number; themes: { name: string; count: number; evidence: Feedback[] }[] } | null>(null)
+  const [voiceResult, setVoiceResult] = useState<VoiceResult | null>(null)
   const [opsQuestion, setOpsQuestion] = useState('')
   const [opsChat, setOpsChat] = useState<OpsMessage[]>([])
   const [opsChatLoading, setOpsChatLoading] = useState(false)
@@ -240,7 +210,6 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
   const [renameValue, setRenameValue] = useState('')
   const [listingContext, setListingContext] = useState(() => readJson(LISTING_CONTEXT_KEY, ''))
   const inputRef = useRef<HTMLInputElement>(null)
-  const chatHistoryRef = useRef<HTMLDivElement>(null)
   const feedbackFileRef = useRef<HTMLInputElement>(null)
   const marketFileRefA = useRef<HTMLInputElement>(null)
   const marketFileRefB = useRef<HTMLInputElement>(null)
@@ -662,11 +631,6 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
       feedback_count: feedbackItems.length,
     }
   }
-
-  useEffect(() => {
-    const history = chatHistoryRef.current
-    if (history) history.scrollTop = history.scrollHeight
-  }, [opsChat, opsChatLoading])
 
   const copyOpsText = (text: string) => {
     if (!navigator.clipboard) { message.warning('当前环境不支持自动复制'); return }
@@ -1333,14 +1297,7 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
         <Button size="small" type="primary" disabled={!feedbackItems.length || !backendReady} onClick={() => void runVoiceAnalysis()}>分析主题</Button>
       </div>
       {visibleFeedback.length ? <div>{visibleFeedback.slice(0, 8).map(item => <div className="ops-run" key={`${item.id}-${item.text}`}><Tag>{item.kind}</Tag><span>{item.text}</span><small>{item.id}</small></div>)}</div> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无客服样本" />}
-      {voiceResult && <div className="ops-themes">
-        <b>主题归因 · {voiceResult.sample_count} 条样本</b>
-        {voiceResult.themes.map(theme => <div className="ops-theme" key={theme.name}>
-          <div><b>{theme.name}</b><Button size="small" onClick={() => addTask(`客服主题跟进：${theme.name}`, '客服问题归因')}>加入任务</Button></div>
-          <Tag>{theme.count} 条</Tag>
-          {theme.evidence.slice(0, 3).map(item => <blockquote key={`${item.id}-${item.text}`}>{item.text}<small>{item.kind} · {item.id}</small></blockquote>)}
-        </div>)}
-      </div>}
+      <VoicePanel voiceResult={voiceResult} onAddThemeTask={themeName => addTask(`客服主题跟进：${themeName}`, '客服问题归因')} />
     </Card>
   )
 
@@ -1389,124 +1346,61 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
   }
 
   const renderConversation = () => (
-    <section className="ops-ask-panel ops-domain-chat wb-chat">
-      <div className="ops-ask-head"><div><b>{agentTitle}</b><span>{page === 'selection' && selectionResult ? '已接入当前选品结果、材料和任务；回答会引用指标、风险和证据。' : page === 'listing' && listingResult ? '已接入当前上新方案和选品结论；可以继续追问缺口或下一步。' : '回答基于你提供的问题和资料；缺少数据时 Agent 会先追问。'}</span></div><div className="wb-chat-head-actions"><Tag>{contextTag}</Tag>{page === 'selection' && user.role !== 'operator' && <Button size="small" loading={selectionLoading} onClick={() => void runSelectionPipeline()}>{selectionResult ? '重新运行选品分析' : '运行选品分析'}</Button>}{page === 'listing' && <Button size="small" loading={listingLoading} onClick={() => void runListingPipeline()}>{listingResult ? '重新生成上新方案' : '生成上新方案'}</Button>}{page === 'listing' && listingLoading && <Tag>{listingProgress || '编排中'}</Tag>}{page === 'listing' && listingLoading && listingWorkflowId && <><Button size="small" loading={workflowControlBusy} onClick={() => void handleListingControl(listingPaused ? 'resume' : 'pause')}>{listingPaused ? '恢复' : '暂停'}</Button><Button size="small" danger onClick={() => void handleListingControl('takeover')}>人工接管</Button></>}</div></div>
-      {opsChat.length ? (
-        <div className="ops-chat-history" ref={chatHistoryRef} role="log" aria-live="polite" aria-relevant="additions">
-          {opsChat.map((item, index) => <div key={index} className={`ops-chat-message ${item.role}`}>
-            {item.role === 'agent' && <b>{agentTitle}</b>}
-            {item.role === 'agent' && item.tools?.length ? <div className="ops-chat-tools"><span>工具调用</span>{item.tools.map((tool, toolIndex) => <Tag key={`${tool.name}-${toolIndex}`} color={tool.ok === false ? 'orange' : 'green'} title={tool.summary || tool.name}>{TOOL_LABELS[tool.name] || tool.name}{tool.ok === false ? ' 失败' : ''}</Tag>)}</div> : null}
-            {item.role === 'agent' ? <Suspense fallback={<p className="wb-chat-markdown-fallback">{item.text}</p>}><ChatMarkdown text={item.text} /></Suspense> : <p>{item.text}</p>}
-            {item.role === 'agent' && item.actions?.length ? <div className="ops-chat-actions">{item.actions.map(action => <Button key={action.type} size="small" title={action.description} loading={opsActionBusy === action.type} disabled={Boolean(opsActionBusy) && opsActionBusy !== action.type} onClick={() => void handleOpsAction(action)}>{action.label}</Button>)}</div> : null}
-            {item.role === 'agent' && <div className="wb-chat-message-actions"><Button size="small" type="text" onClick={() => copyOpsText(item.text)}><AppIcon name="copy" size={14} /><span>复制</span></Button>{index === opsChat.length - 1 && /^暂时无法完成真实模型分析/.test(item.text) && <Button size="small" type="text" onClick={retryLastOpsMessage}>重试</Button>}</div>}
-          </div>)}
-          {opsChatLoading && <div className="ops-chat-message agent wb-chat-typing" role="status" aria-live="polite"><b>{agentTitle}</b><span className="wb-typing-dots" aria-label="正在思考"><i /><i /><i /></span></div>}
-        </div>
-      ) : (page === 'selection' && user.role === 'operator') ? (
-        <div className="wb-chat-empty wb-chat-empty-compact">
-          <div className="wb-chat-compact-copy">
-            <span className="wb-hero-eyebrow">选品分析 Agent</span>
-            <h3>资料交给 Agent，结论、风险和缺口一起整理。</h3>
-            <p>在“运营任务进度”里上传资料或运行分析；这里可以继续追问 SKU、风险、参数和数据缺口。</p>
-          </div>
-          <div className="wb-hero-chips"><span className="wb-hero-chip">证据链</span><span className="wb-hero-chip">人工审批</span><span className="wb-hero-chip">成本可见</span><span className="wb-hero-chip">步骤回放</span></div>
-        </div>
-      ) : (page === 'selection' || page === 'listing') ? (
-        <div className="wb-chat-empty">
-          <div className="wb-hero">
-            <span className="wb-hero-eyebrow">AI OPERATIONS WORKBENCH · {activePack?.name ?? '服装电商'}</span>
-            <h2>{page === 'listing' ? '把上新准备度，变成一份可审批的方案。' : '把零散资料，变成一份可审批的选品结论。'}</h2>
-            <p>{page === 'listing' ? '清单、内容、合规、任务和成本一次串联；先看证据，再让人拍板。' : '从竞品卡、评论、价格、报价到财务与风险，Agent 负责分析，人负责决策。'}</p>
-            <div className="wb-hero-actions">
-              {page === 'selection' ? <>
-                <Button type="primary" loading={selectionLoading} onClick={() => void runSelectionPipeline()}>运行选品分析</Button>
-                <Button className="wb-hero-ghost" onClick={() => openPage('market')}>上传平台 CSV 对比</Button>
-                <Button className="wb-hero-ghost" onClick={() => openPage('workspace')}>我的任务</Button>
-              </> : <>
-                <Button type="primary" loading={listingLoading} onClick={() => void runListingPipeline()}>生成上新方案</Button>
-                <Button className="wb-hero-ghost" onClick={() => user.role === 'listing' ? setPage('home') : openPage('selection')}>{user.role === 'listing' ? '返回工作台' : '回到选品分析'}</Button>
-                <Button className="wb-hero-ghost" onClick={() => user.role === 'listing' ? openPage('workspace') : openPage('market')}>{user.role === 'listing' ? '我的任务' : '市场对比'}</Button>
-              </>}
-            </div>
-            <div className="wb-hero-chips"><span className="wb-hero-chip">证据链</span><span className="wb-hero-chip">人工审批</span><span className="wb-hero-chip">成本可见</span><span className="wb-hero-chip">步骤回放</span></div>
-          </div>
-        </div>
-      ) : (
-        <div className="ops-chat-history"><div className="ops-chat-message agent"><b>{agentTitle}</b><p>{emptyHint}</p></div></div>
-      )}
-      <div className="ops-prompt-row wb-composer">
-        {page === 'selection' && <Button type="text" title="上传资料" aria-label="上传资料" onClick={() => inputRef.current?.click()}><AppIcon name="plus" size={17} /></Button>}
-        {page === 'listing' && <Button type="text" title="上传资料" aria-label="上传资料" onClick={() => inputRef.current?.click()}><AppIcon name="plus" size={17} /></Button>}
-        {page === 'voice' && <Button type="text" title="导入客服 CSV" aria-label="导入客服 CSV" onClick={() => feedbackFileRef.current?.click()}><AppIcon name="plus" size={17} /></Button>}
-        <Input.TextArea autoSize={{ minRows: 1, maxRows: 5 }} maxLength={4000} value={opsQuestion} onChange={event => setOpsQuestion(event.target.value)} onPressEnter={event => { if (!event.shiftKey) { event.preventDefault(); void askOpsAgent() } }} placeholder={placeholder} aria-label="向运营 Agent 提问" />
-        <Tag className="wb-mode-tag">对话模式</Tag>
-        <Button type="primary" disabled={opsChatLoading} onClick={() => void askOpsAgent()}><AppIcon name="send" size={16} /><span>发送</span></Button>
-      </div>
-      <div className="ops-example-prompts"><span>试试：</span>{examplePrompts.map(prompt => <button key={prompt} disabled={opsChatLoading} onClick={() => void askOpsAgent(prompt)}>{prompt}</button>)}</div>
-      <div className="wb-statusline"><span><i className={`wb-status-dot ${backendReady ? '' : 'off'}`} />{backendReady ? '本机服务已连接' : '本机服务未连接'}</span><span>{llmMode ? `模型 ${llmMode}` : '模型待检测'}</span><span>{opsChat.length} 条消息</span></div>
-    </section>
+    <DomainChat
+      page={page}
+      agentTitle={agentTitle}
+      contextTag={contextTag}
+      emptyHint={emptyHint}
+      placeholder={placeholder}
+      examplePrompts={examplePrompts}
+      activePackName={activePack?.name ?? '服装电商'}
+      userRole={user.role}
+      hasSelectionResult={Boolean(selectionResult)}
+      hasListingResult={Boolean(listingResult)}
+      selectionLoading={selectionLoading}
+      listingLoading={listingLoading}
+      listingProgress={listingProgress}
+      listingWorkflowId={listingWorkflowId}
+      workflowControlBusy={workflowControlBusy}
+      listingPaused={listingPaused}
+      opsChat={opsChat}
+      opsChatLoading={opsChatLoading}
+      opsQuestion={opsQuestion}
+      opsActionBusy={opsActionBusy}
+      backendReady={backendReady}
+      llmMode={llmMode}
+      onOpsQuestionChange={setOpsQuestion}
+      onSend={() => void askOpsAgent()}
+      onAskExample={prompt => void askOpsAgent(prompt)}
+      onRetryLastMessage={retryLastOpsMessage}
+      onCopyText={copyOpsText}
+      onAction={handleOpsAction}
+      onRunSelection={() => void runSelectionPipeline()}
+      onRunListing={() => void runListingPipeline()}
+      onListingControl={action => void handleListingControl(action)}
+      onOpenPage={openPage}
+      onGoHome={() => setPage('home')}
+      onPickUpload={() => inputRef.current?.click()}
+      onPickFeedback={() => feedbackFileRef.current?.click()}
+    />
   )
 
-  const renderSelectionResult = () => {
-    const report = selectionResult?.report ?? {}
-    const metrics = report.metrics ?? {}
-    const conclusions = Array.isArray(report.conclusions) ? report.conclusions as Record<string, any>[] : []
-    const findings = Array.isArray(report.findings) ? report.findings as Record<string, any>[] : []
-    const todos = Array.isArray(report.todos) ? report.todos as Record<string, any>[] : []
-    const dataGaps = Array.isArray(report.data_gaps) ? report.data_gaps as unknown[] : []
-    const supplements = Array.isArray(report.supplement_checklist) ? report.supplement_checklist as unknown[] : []
-    const channelFit = Array.isArray(report.channel_fit) ? report.channel_fit as Record<string, any>[] : []
-    const sessionId = selectionResult?.sessionId ?? ''
-    return (
-      <div className="wb-page-stack">
-        <Card className="ops-panel" size="small" title="选品分析结果" extra={<Tag>{selectionResult ? selectionResult.status : '未运行'}</Tag>}>
-          <div className="wb-result-actions">
-            <Button size="small" type={selectionResult ? 'default' : 'primary'} loading={selectionLoading} onClick={() => void runSelectionPipeline()}>{selectionResult ? '重新运行选品分析' : '运行选品分析'}</Button>
-            {selectionResult && user.role === 'operator' && !selectionConfirmed && <Button size="small" type="primary" onClick={() => void confirmCurrentSelection()}>确认选品结论</Button>}
-            {selectionResult && user.role === 'operator' && selectionConfirmed && <Tag color="green">已确认，等待主决策审批</Tag>}
-            {selectionResult && <span className="wb-note">输入：{selectionResult.inputLabel}{report.generated_at ? ` · ${String(report.generated_at)}` : ''}</span>}
-            {selectionLoading && <span className="wb-note">运行中{selectionProgress ? `：${selectionProgress}` : '…'}</span>}
-            {selectionError && <span className="wb-error">{selectionError}</span>}
-          </div>
-          {selectionResult ? <>
-            <div className="wb-metric-grid">
-              <div><small>SKU</small><strong>{metrics.sku_count ?? '—'}</strong></div>
-              <div><small>建议主推</small><strong>{metrics.recommend_count ?? '—'}</strong></div>
-              <div><small>谨慎试销</small><strong>{metrics.trial_count ?? '—'}</strong></div>
-              <div><small>暂缓/放弃</small><strong>{metrics.reject_count ?? '—'}</strong></div>
-              <div><small>风险</small><strong>{metrics.risk_total ?? '—'}</strong></div>
-              <div><small>数据缺口</small><strong>{metrics.data_gap_count ?? '—'}</strong></div>
-              <div><small>待办</small><strong>{metrics.todo_count ?? '—'}</strong></div>
-            </div>
-            <Suspense fallback={<div className="wb-chart-grid"><div className="wb-chart-panel"><Skeleton active paragraph={{ rows: 5 }} /></div><div className="wb-chart-panel"><Skeleton active paragraph={{ rows: 5 }} /></div><div className="wb-chart-panel"><Skeleton active paragraph={{ rows: 5 }} /></div></div>}><SelectionCharts conclusions={conclusions} findings={findings} /></Suspense>
-            {sessionId && <div className="wb-report-links"><a href={`/api/sessions/${encodeURIComponent(sessionId)}/report.md`} target="_blank" rel="noreferrer">下载 Markdown 报告</a><a href={`/api/sessions/${encodeURIComponent(sessionId)}/report.pdf`} target="_blank" rel="noreferrer">下载 PDF</a><Button size="small" onClick={() => void openWorkflowDetail(`selection_${sessionId}`)}>查看工作流</Button><span className="wb-note">会话 {sessionId}</span></div>}
-            {selectionResult.finalAnswer && <details className="wb-details"><summary>查看 Agent 最终答复</summary><p className="wb-answer">{selectionResult.finalAnswer}</p></details>}
-            <p className="wb-note">数值由选品 Agent 的确定性 Skill 生成；模型负责规划和表达。行业包：{packName(selectionResult.packId)}。用量：{usageText(selectionResult.usage)}</p>
-          </> : <p className="wb-note">首次运行会使用当前上传资料；没有上传资料时使用后端内置的 6 份合成样例。结果会写入本机运行记录。</p>}
-        </Card>
-        {selectionResult && <>
-          <Card className="ops-panel" size="small" title="选品结论" extra={<Tag>{conclusions.length} 个 SKU</Tag>}>
-            {conclusions.length ? <div className="wb-table-wrap"><table className="wb-table">
-              <thead><tr><th>SKU</th><th>商品</th><th>结论</th><th>风险</th><th>毛利率</th><th>库存天数</th><th>理由</th></tr></thead>
-              <tbody>{conclusions.map((row, index) => <tr key={`${String(row.sku ?? index)}`}>
-                <td>{String(row.sku ?? '—')}</td><td>{String(row.product_name ?? '—')}</td><td><Tag color={row.verdict === 'recommend' ? 'green' : row.verdict === 'trial' ? 'gold' : 'red'}>{String(row.verdict_label ?? row.verdict ?? '—')}</Tag></td><td><Tag color={riskColor(row.risk_level)}>{String(row.risk_level ?? '—')}</Tag></td><td>{pctText(row.gross_margin_rate)}</td><td>{numText(row.inventory_days, 1)}</td><td>{String(row.reason ?? '')}</td>
-              </tr>)}</tbody>
-            </table></div> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无选品结论" />}
-            {channelFit.length > 0 && <div className="wb-result-subsection"><b>渠道适配</b>{channelFit.map((row, index) => <div className="ops-run" key={`${String(row.channel ?? index)}`}><Tag>{String(row.label ?? row.channel ?? '—')}</Tag><span>{String(row.status ?? '')} · {String(row.price_fit ?? '')}</span><small>{String(row.basis ?? '')}</small></div>)}</div>}
-          </Card>
-          <Card className="ops-panel" size="small" title="风险与数据缺口" extra={<Tag>{findings.length} 条风险 · {dataGaps.length} 项缺口</Tag>}>
-            {findings.length ? <div>{findings.map((finding, index) => <div className="ops-run" key={`${String(finding.rule_id ?? 'risk')}-${index}`}><Tag color={riskColor(finding.level)}>{String(finding.level ?? '—')}</Tag><span>{String(finding.rule_name ?? '风险')} · {String(finding.evidence ?? '')}</span><small>{String(finding.owner ?? '')}{finding.priority ? ` · ${String(finding.priority)}` : ''}</small></div>)}</div> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无风险发现" />}
-            {dataGaps.length > 0 && <div className="wb-result-subsection"><b>数据缺口</b><ul className="wb-list">{dataGaps.slice(0, 12).map((gap, index) => <li key={index}>{String(gap)}</li>)}</ul>{dataGaps.length > 12 && <span className="wb-note">仅显示前 12 项，共 {dataGaps.length} 项</span>}</div>}
-            {supplements.length > 0 && <div className="wb-result-subsection"><b>待补充清单</b><ul className="wb-list">{supplements.slice(0, 8).map((item, index) => <li key={index}>{String(item)}</li>)}</ul></div>}
-          </Card>
-          <Card className="ops-panel" size="small" title="选品待办" extra={<><Tag>{todos.length} 条</Tag><Button size="small" onClick={addSelectionTodos}>把 P0/P1 待办加入任务</Button></>}>
-            {todos.length ? <div>{todos.slice(0, 12).map((todo, index) => <div className="ops-run" key={`${String(todo.source_rule ?? 'todo')}-${index}`}><Tag>{String(todo.priority ?? 'P1')}</Tag><span>{String(todo.title ?? '')}</span><small>{String(todo.owner ?? '')} · {String(todo.due ?? '')}</small></div>)}</div> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无选品待办" />}
-          </Card>
-        </>}
-        <div className="ops-work-grid">{renderMaterialCard()}{renderTaskCard()}</div>
-      </div>
-    )
-  }
+  const renderSelectionResult = () => (
+    <SelectionResultPanel
+      selectionResult={selectionResult}
+      selectionLoading={selectionLoading}
+      selectionProgress={selectionProgress}
+      selectionError={selectionError}
+      selectionConfirmed={selectionConfirmed}
+      role={user.role}
+      packName={packName}
+      onRun={() => void runSelectionPipeline()}
+      onConfirm={() => void confirmCurrentSelection()}
+      onOpenWorkflow={workflowId => void openWorkflowDetail(workflowId)}
+      onAddSelectionTodos={addSelectionTodos}
+      footer={<div className="ops-work-grid">{renderMaterialCard()}{renderTaskCard()}</div>}
+    />
+  )
 
   const renderListingResult = () => {
     const plan = listingResult?.plan
@@ -2059,7 +1953,8 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
           : page === 'market' ? renderMarket()
             : page === 'approvals' ? renderApprovals()
               : page === 'review' ? renderReview()
-                : renderMore()
+                : page === 'audit' ? <Suspense fallback={<div className="wb-page-stack"><Card className="ops-panel" size="small"><Skeleton active paragraph={{ rows: 8 }} /></Card></div>}><AuditPage /></Suspense>
+                  : renderMore()
 
   const systemPopover = <div className="wb-system-popover">
     <div><span><AppIcon name="server" size={16} />本机服务</span><b className={backendReady ? 'ok' : 'off'}>{backendReady ? '已连接' : '未连接'}</b></div>

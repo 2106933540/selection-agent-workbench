@@ -53,7 +53,7 @@ COPILOT_TOOL_SCHEMAS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "propose_ui_action",
-            "description": "向用户提出一个可执行动作。不会直接执行，也不会自动审批或发布；前端会展示按钮，由用户点击确认。",
+            "description": "向用户提出一个可执行动作。不会直接执行，也不会自动审批或发布；前端会展示按钮，由用户点击确认。只有用户明确要求对应动作时调用；绝不能用于绕过人工审批或发布。",
             "parameters": {
                 "type": "object",
                 "properties": {

@@ -1659,3 +1659,9 @@ html[data-theme="blue"] .ant-segmented-item-selected {
 .ops-chat-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0 8px; }
 .ops-chat-tools > span { color: var(--text-muted); font-size: 10px; letter-spacing: .02em; }
 .ops-chat-tools .ant-tag { margin: 0; font-size: 10px; line-height: 18px; }
+
+/* Audit log query page */
+.wb-audit-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+.wb-audit-sub { display: block; margin-top: 2px; color: var(--text-muted); font-size: 10px; }
+.wb-audit-request { display: inline-block; max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; color: var(--text-secondary); font-family: var(--font-mono); font-size: 10px; }
+.wb-audit-detail { max-height: 220px; margin: 0; padding: 10px 12px; overflow: auto; border-radius: 8px; background: var(--input-bg); color: var(--text-secondary); font-family: var(--font-mono); font-size: 11px; line-height: 1.6; }

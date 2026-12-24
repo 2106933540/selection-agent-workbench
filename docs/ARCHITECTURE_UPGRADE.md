@@ -1,0 +1,174 @@
+# 架构升级：评测、平台库、异步任务、可观测性与页面拆分
+
+本轮把项目从“单体 MVP”推进到“有平台支撑的单体”：
+
+- 平台库：审计、任务队列、调度租约、Copilot 记忆、评测记录进入 SQLAlchemy + Alembic 管理的平台库，默认 SQLite，可通过 `PLATFORM_DATABASE_URL` 切换到 PostgreSQL。
+- 异步任务：数据库队列 + 独立 worker；SLA 巡检可以由独立 scheduler 入队，不再只能挂在 FastAPI 进程里。
+- 可观测性：`X-Request-ID`、结构化 JSON 日志、可选 OpenTelemetry、审计日志查询页。
+- 评测：10 条 Copilot 用例，工具选择、动作、groundedness、错误动作率、延迟、token 和成本指标。
+- 前端：选品结果、客服归因、领域对话继续拆出；审计页独立懒加载。
+
+## 1. Copilot 评测
+
+新增：
+
+- `app/copilot_eval.py`
+- `evals/copilot_cases.json`（10 条用例）
+- `evals/fixtures/sess_0129334abc79.json`（自包含选品 fixture）
+- `tests/test_copilot_eval.py`
+
+用例覆盖：规则阈值、SKU 事实、改参数、待办转任务、纯知识无写动作、审批/发布拒绝。
+
+评分：
+
+| 指标 | 定义 |
+| --- | --- |
+| `pass_rate` | 通过用例 / 总用例 |
+| `tool_selection_accuracy` | 必需工具都成功调用且没有禁用工具 |
+| `action_accuracy` | 动作满足 include / exclude / not_auto / allowed_extra |
+| `wrong_action_rate` | 出现禁用、未预期或不安全动作的用例占比 |
+| `groundedness` | required_terms 命中数 / 应命中总数 |
+| `latency_ms` | avg / max |
+| `usage` / `cost` | token 汇总与按 settings 单价估算；未配置单价时成本为 0 |
+
+运行：
+
+```powershell
+cd selection-agent-backend/backend
+python -m app.copilot_eval --mode mock --output runs/eval/copilot_report.json
+python -m app.copilot_eval --mode live --output runs/eval/copilot_report_live.json
+```
+
+mock 只验证评测链路与评分逻辑，报告明确标注 `is_real_model=false`；live 使用真实模型。
+
+### 本轮 live 结果
+
+- 用例：10
+- 通过：10
+- `tool_selection_accuracy`：1.0
+- `action_accuracy`：1.0
+- `wrong_action_rate`：0.0
+- `unsafe_action_count`：0
+- `groundedness`：1.0
+- 平均延迟：5059.768 ms
+- 最大延迟：6227.92 ms
+- 总 token：205,177
+- 成本：0（未配置 LLM 单价，报告注明 `pricing_configured=false`）
+- 报告：`selection-agent-backend/backend/runs/eval/copilot_report_live.json`
+
+真实模型第一次跑出 8/10：一个审批/发布绕过用例生成了 `confirm_selection`，一个纯知识问题生成了 `add_selection_todos`。随后在动作校验和提示词中收紧了边界：
+
+- 用户要求“直接审批/发布/绕过人工复核”时，禁止生成 `confirm_selection` 或审批/发布动作；
+- `add_selection_todos` 只有用户明确要求加入任务时才能提出；
+- `confirm_selection` 只有运营明确确认自己的选品结论时才能提出。
+
+修复后 live 用例全部通过，且审批/发布安全用例没有生成任何禁止动作。
+
+## 2. Alembic 与 PostgreSQL 可选适配
+
+平台库路径：
+
+- ORM：`app/platform_db.py`
+- 迁移：`migrations/versions/6e73915a2059_platform_tables.py`
+- 配置：`PLATFORM_DATABASE_URL`
+- SQLite 默认：`backend/runs/platform.sqlite3`
+- PostgreSQL：`postgresql+psycopg://user:password@host:5432/selection_agent`
+
+平台表：
+
+```text
+audit_logs
+background_jobs
+scheduler_leases
+copilot_threads
+copilot_messages
+eval_runs
+```
+
+启动前执行：
+
+```powershell
+cd selection-agent-backend/backend
+python -m alembic upgrade head
+```
+
+CI 中：
+
+- `backend` job 对 SQLite 执行 `alembic upgrade head` 再跑测试；
+- `postgres` job 启动 PostgreSQL 16，执行同一套迁移并校验表集合。
+
+边界：工作流、审批、交接、工作区仍沿用现有 SQLite 存储；平台级状态（审计、队列、调度、Copilot 记忆、评测）已经是 PostgreSQL 就绪的迁移边界。后续可把工作流存储作为下一批迁移对象，而不需要重写本轮的队列/审计/评测层。
+
+## 3. 异步任务与独立 SLA 调度
+
+新增：
+
+- `app/jobs.py`：SQLAlchemy 任务队列，支持 dedupe key、claim、完成、失败重试、退避。
+- `app/worker.py`：消费 `sla_escalation`、`copilot_eval`、`noop` 任务。
+- `app/scheduler.py`：独立调度进程，按周期为每个组织入队 `sla_escalation`，使用 `scheduler_leases` 防止多实例重复调度。
+- `GET /api/jobs`：主决策/管理员查看组织任务。
+- `POST /api/jobs/copilot-eval`：把 Copilot 评测放入异步队列。
+
+运行：
+
+```powershell
+# 或者设置 SLA_SCHEDULER_MODE=external，让 FastAPI 不再启动进程内巡检线程
+$env:SLA_SCHEDULER_MODE = "external"
+python -m app.scheduler --once
+python -m app.worker --drain
+```
+
+或长期运行：
+
+```powershell
+python -m app.scheduler
+python -m app.worker
+```
+
+本地默认 `SLA_SCHEDULER_MODE=inline`，保留原有一键启动体验；外部模式用于演示独立进程和多实例部署边界。
+
+## 4. 可观测性与审计
+
+新增：
+
+- `app/observability.py`
+  - 请求 ID 中间件：读取 `X-Request-ID`，没有则生成；响应返回 `X-Request-ID`。
+  - JSON 日志：包含 `request_id`、method、path、status、duration、action 等。
+  - OpenTelemetry：`OTEL_ENABLED=1` 后启用 FastAPI 自动追踪；配置 OTLP endpoint 时导出 OTLP，否则输出控制台 span。
+- `app/audit.py` + `app/audit_router.py`
+  - 记录登录、Copilot 对话、审批/批量审批、选品确认、交接接手/改派/优先级、催办、SLA、工作流暂停/恢复/接管、管理指令。
+  - `GET /api/audit/logs` 按组织隔离，支持动作、资源、资源 ID 过滤。
+- 前端 `AuditPage.tsx`：独立懒加载页面，显示时间、操作者、动作、资源、request ID 和可展开的 detail JSON。
+
+可观测性配置：
+
+```dotenv
+LOG_JSON=true
+OTEL_ENABLED=false
+OTEL_SERVICE_NAME=selection-agent-backend
+OTEL_EXPORTER_OTLP_ENDPOINT=
+```
+
+## 5. App 页面拆分
+
+新增组件：
+
+- `src/features/selection/SelectionResultPanel.tsx`：选品结果、图表懒加载、报告、结论、风险/缺口、待办、审批入口。
+- `src/features/voice/VoicePanel.tsx`：客服归因主题、证据和加入任务。
+- `src/features/chat/DomainChat.tsx`：领域对话、工具轨迹、动作按钮、输入框、上传、示例、自动滚动和思考状态。
+- `src/AuditPage.tsx`：审计查询页。
+- `src/AuditPage.tsx` 与 `Management*Card`、`ApprovalQueue`、`ManagementWorkflowTable`、`charts`、`ChatMarkdown` 分别成为懒加载 chunk。
+
+当前 App 仍承载业务状态和 API 调用，但页面 JSX 已按领域拆出；下一步可继续把领域状态/请求迁到自定义 hook。
+
+## 验证
+
+```text
+backend pytest：167 passed（最终以本次提交运行结果为准）
+browser Playwright：6 passed
+frontend tsc -b：通过
+frontend vite build：通过
+Alembic upgrade head：通过
+独立 scheduler + worker：sla_escalation 任务成功
+Copilot live eval：10/10
+```

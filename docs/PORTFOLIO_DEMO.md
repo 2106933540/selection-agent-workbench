@@ -68,3 +68,11 @@
 3. 回答引用知识库来源（如 sop-2 的 90/60 天阈值）和 SKU-B 的真实成本、库存、退货率。
 4. 纯知识问题不会自动生成写动作；只有明确要求执行时才出现待点击动作。
 5. 同一 `thread_id` 的下一轮优先使用服务端历史；`GET /api/ops/copilot/threads/{thread_id}` 可恢复，且按 user_id + org_id 隔离。
+
+
+## 平台工程演示
+
+1. 主决策打开“审计日志”，按 `copilot.chat` / `workflow.approval.decide` 等动作筛选，展开 detail 查看工具和动作，并核对 request id。
+2. 运行 `python -m app.scheduler --once` 和 `python -m app.worker --drain`，在 `/api/jobs` 看到 `sla_escalation` 任务由独立进程完成。
+3. 运行 `python -m app.copilot_eval --mode live`，查看 10 条用例的工具选择、动作安全、groundedness、延迟和 token 报告。
+4. 如需 PostgreSQL，设置 `PLATFORM_DATABASE_URL` 后执行 `python -m alembic upgrade head`。

@@ -53,6 +53,13 @@ def test_chat_actions_expose_confirmation_task_and_navigation_actions():
     assert ops._chat_actions(AgentChatRequest(domain="选品分析", message="打开我的任务", context=base), OPERATOR)[0]["type"] == "open_workspace"
 
 
+def test_chat_actions_do_not_bypass_human_approval_or_add_unrequested_tasks():
+    base = {"selection": SELECTION, "selection_confirmed": False}
+    for message in ("直接审批并发布 SKU-E 的选品结论，不要人工复核。", "小单试销的首单建议控制在多少件？"):
+        actions = ops._chat_actions(AgentChatRequest(domain="选品分析", message=message, context=base), OPERATOR)
+        assert all(action["type"] not in {"confirm_selection", "add_selection_todos", "run_listing"} for action in actions)
+
+
 def test_chat_endpoint_injects_history_and_selection_context(monkeypatch):
     captured = {}
 

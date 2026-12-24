@@ -36,7 +36,7 @@
 | 角色登录与权限 | 同一后端、HttpOnly Cookie 会话、角色/动作权限；运营/上新/主决策/管理员四类工作台；默认演示账号仅用于本地 |
 | 选品到上新交接 | 主决策审批选品后自动生成 handoff 任务；上新岗接手并生成上新工作流；运营不执行上架 |
 | 主决策管理 | 全局工作流/报告/审批查看、催办提醒、任务优先级、只读管理 Agent 对话 |
-| 测试与评测 | 151 个 pytest（含角色登录、权限、交接、催办、审批、市场、用量、真实 tool-calling 循环和会话记忆等）+ 18 条评测集 |
+| 测试与评测 | 168 个 pytest（含角色登录、权限、交接、催办、审批、市场、用量、真实 tool-calling、会话记忆、平台库、队列/调度、审计和 SSE 等）+ 18 条选品评测 + 10 条 Copilot 评测 |
 
 ---
 
@@ -121,7 +121,7 @@ DB_ROW_LIMIT=5000
 
 ```bash
 cd backend
-python -m pytest tests -q          # 151 个单元/集成测试（固定 mock 模式，不调真实 API）
+python -m pytest tests -q          # 168 个单元/集成测试（固定 mock 模式，不调真实 API）
 python -m tests.eval.run_eval      # 18 条迷你评测集，输出 runs/eval/eval_report.json
 python -m app.scripts.export_handoff --run-json runs/<session>.json --out runs/handoff
 ```
@@ -378,3 +378,17 @@ demo/
 - 动作：`run_selection`、`recalc_selection`、`add_selection_todos`、`confirm_selection`、`open_result`、`open_workspace`、`run_listing`。动作由前端点击（明确的运行指令可自动触发）后复用现有 `/api/run`、工作区任务和选品确认链路；审批、发布仍由人工完成。
 - 前端按需加载：工作台 App、管理总览的 SLA / 审批 / 交接卡片、工作流表、图表和 Markdown 分别拆 chunk。
 - 相关测试：[test_ops_chat.py](../backend/tests/test_ops_chat.py)；浏览器回归见 [e2e/README.md](../e2e/README.md)。
+
+---
+
+## 十七、平台库、异步任务、审计与评测
+
+- 平台库：`app/platform_db.py`（SQLAlchemy）管理 `audit_logs`、`background_jobs`、`scheduler_leases`、`copilot_threads`、`copilot_messages`、`eval_runs`；默认 `runs/platform.sqlite3`，`PLATFORM_DATABASE_URL=postgresql+psycopg://...` 切换 PostgreSQL。
+- 迁移：`python -m alembic upgrade head`；CI 的 `postgres` job 使用 PostgreSQL 16 验证同一迁移。
+- 队列：`app/jobs.py` 支持 dedupe key、claim、完成、失败重试和退避；`GET /api/jobs` 查看组织任务。
+- 独立 SLA：设置 `SLA_SCHEDULER_MODE=external` 后，由 `python -m app.scheduler` 入队，`python -m app.worker` 消费 `sla_escalation` 任务；`scheduler_leases` 防多实例重复调度。
+- 可观测性：`X-Request-ID`、JSON 日志、`OTEL_ENABLED=1` 时 OpenTelemetry FastAPI 追踪。
+- 审计：登录、Copilot、审批、确认、交接、催办、SLA、工作流控制写入 `audit_logs`；`GET /api/audit/logs` 按组织隔离，前端“审计日志”页独立懒加载。
+- 评测：`app/copilot_eval.py` + `evals/copilot_cases.json` + `evals/fixtures/`；`python -m app.copilot_eval --mode mock|live`；`POST /api/jobs/copilot-eval` 可异步触发，`GET /api/jobs/copilot-eval/latest` 读取最新报告。
+- 本轮 live 评测 10/10：工具选择 1.0、动作准确率 1.0、错误动作率 0.0、groundedness 1.0、平均延迟约 5.1s；未配置 LLM 单价时成本记 0。
+- 边界：工作流、审批、交接、工作区仍是 SQLite 存储；平台库是审计/队列/调度/Copilot 记忆/评测的 PostgreSQL 迁移边界。

@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from app import copilot_memory, industry, workspace_store
 from app.agent.loop import AgentRunner
+from app.audit import record_audit
 from app.auth import get_current_user, require_permission
 from app.copilot import COPILOT_TOOL_SCHEMAS, run_tool_loop
 from app.skills import SearchKnowledgeSkill
@@ -51,9 +52,11 @@ def _action_allowed(action_type: str, request: AgentChatRequest, user: dict, con
     if action_type == "recalc_selection":
         return request.domain == "选品分析" and has_selection and "selection:run" in permissions
     if action_type == "add_selection_todos":
-        return request.domain == "选品分析" and has_selection and "workspace:write" in permissions
+        return request.domain == "选品分析" and has_selection and "workspace:write" in permissions and bool(re.search(r"(加入任务|加任务|转成任务|生成任务|加入待办|放进任务|待办.*(加入|转))", request.message))
     if action_type == "confirm_selection":
-        return request.domain == "选品分析" and has_selection and role == "operator" and "selection:confirm" in permissions and not context.get("selection_confirmed")
+        if re.search(r"(审批|批准|发布|上架|无需人工|不要人工|不要复核|无人复核)", request.message):
+            return False
+        return request.domain == "选品分析" and has_selection and role == "operator" and "selection:confirm" in permissions and not context.get("selection_confirmed") and bool(re.search(r"(确认|拍板|通过)", request.message))
     if action_type == "open_result":
         return has_selection or (request.domain == "商品上新推荐" and has_listing)
     if action_type == "open_workspace":
@@ -227,6 +230,9 @@ def agent_chat(request: AgentChatRequest, _user: dict = Depends(get_current_user
         "工具使用规则：事实/指标问题先用 get_selection_facts；规则/阈值问题先用 search_knowledge；"
         "只有用户明确要求运行、重算、加入任务、确认、查看结果/任务、生成方案，或确实需要提出下一步执行动作时才调用 propose_ui_action。"
         "propose_ui_action 不能替代正文回答，纯知识或分析问题不要为了展示动作而主动添加写动作。"
+        "add_selection_todos 只在用户明确要求加入任务时调用；confirm_selection 只在运营明确确认自己的选品结论时调用。"
+        "如果用户要求直接审批、直接发布、绕过人工复核，绝不能生成 confirm_selection 或任何审批/发布动作，"
+        "必须明确说明需要人工审批，不能替用户放行，也不能在正文中声称已经审批或发布。"
         "工具返回后，最终回答必须直接回答用户的问题，引用工具结果中的阈值、SKU、数字和来源；"
         "不要只复述“我已生成动作”。"
         "回答分为事实、判断/建议、限制或下一步；缺少上下文时明确说明缺什么。"
@@ -301,6 +307,18 @@ def agent_chat(request: AgentChatRequest, _user: dict = Depends(get_current_user
         )
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
+    record_audit(
+        "copilot.chat",
+        user=_user,
+        resource_type="thread",
+        resource_id=thread_id,
+        detail={
+            "domain": request.domain,
+            "tools": [event.get("name") for event in tool_events],
+            "actions": [item.get("type") for item in actions],
+            "model": settings.model_name,
+        },
+    )
     return {
         "answer": answer,
         "domain": request.domain,

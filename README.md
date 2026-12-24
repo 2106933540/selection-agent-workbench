@@ -2,7 +2,7 @@
 
 一个面向电商商品运营的多行业本机优先 Agent 作品集项目，内置服装、美妆个护、3C 数码和通用四个行业包。前端以同一个后端、按岗位区分的工作台组织运营、上新、主决策和管理员工作；后端提供选品 Agent 流水线、Listing Planner / Content Creator / Compliance Reviewer 上新工作流、统一工作流/审批/证据存储、本机运营工作区 API 与只读数据源。
 
-> 当前是作品集 MVP：领域对话需要真实模型配置；材料、任务、AgentRun、客服样本、工作流、审批和证据使用本机 SQLite，旧的 `ops_workspace.json` 会自动迁移。外部发布/客服/竞品连接器默认关闭，规则包默认标记为未官方校验；演示页面、合成样例和规则示例不代表淘宝/京东当前完整平台规范。
+> 当前是作品集 MVP：领域对话需要真实模型配置；工作区、工作流、审批和证据仍使用本机 SQLite；审计、任务队列、调度租约、Copilot 会话记忆和评测记录使用 SQLAlchemy + Alembic 管理的平台库（默认 SQLite，可切 PostgreSQL）。旧的 `ops_workspace.json` 会自动迁移。外部发布/客服/竞品连接器默认关闭，规则包默认标记为未官方校验；演示页面、合成样例和规则示例不代表淘宝/京东当前完整平台规范。
 
 ## 界面预览
 
@@ -23,7 +23,12 @@
 - **主决策管理总览**：管理页拆为“总览 / 审批 / 交接 / 工作流”四个视图；总览只保留核心指标、SLA、管理 Agent、催办和 Top 5 待办。在授权范围内查看全局进度、待审批、交接任务和报告，可发起催办、提升优先级、把上新任务改派给具体负责人；管理 Agent 对话可执行“催办上新/催办待审批/改派/运行升级检查”，不会自动审批或发布。审批、交接、工作流视图支持关键词搜索，工作流支持状态筛选；移动端工作流表格自动切换为卡片列表。
 - **上下文 Copilot（真实 Tool Calling）**：模型可调用 `get_selection_facts`、`search_knowledge`、`propose_ui_action`；工具结果会回灌模型后再生成最终回答，前端展示工具调用轨迹。对话读取当前角色、行业包、选品报告、材料、任务和交接，支持多轮追问与**服务端会话记忆**；回答引用 SKU/指标/风险/证据；动作只生成待点击按钮，不会自动审批或发布。请求期间显示思考状态，回答可复制，失败回答可重试，输入框随内容增高并自动滚动到新消息。
 - **前端工程化**：登录后按需加载工作台 App；管理总览的 SLA / 审批 / 交接卡片与图表、Markdown、工作流表分别懒加载；Vite 不再把整个 Ant Design 固定进单一 vendor chunk，公共部分共享、页面私有组件随页面加载。
-- **浏览器级回归**：`e2e/` 使用 Playwright 覆盖登录、主题持久化、岗位工作台、管理总览卡片、Copilot 工具轨迹和生产 chunk 按需加载。
+- **浏览器级回归**：`e2e/` 使用 Playwright 覆盖登录、主题持久化、岗位工作台、管理总览卡片、审计页、Copilot 工具轨迹和生产 chunk 按需加载。
+- **平台库与迁移**：SQLAlchemy 平台库管理审计、队列、调度租约、Copilot 记忆和评测记录；Alembic 初始迁移覆盖全部平台表；`PLATFORM_DATABASE_URL` 可切 PostgreSQL，CI 有独立 PostgreSQL 迁移 job。
+- **异步任务与独立 SLA 调度**：数据库队列支持 dedupe、重试和退避；`python -m app.scheduler` 独立入队，`python -m app.worker` 消费 `sla_escalation` / `copilot_eval` 任务，调度租约避免多实例重复调度。
+- **审计与可观测性**：请求 ID 中间件、JSON 结构化日志、可选 OpenTelemetry；登录、Copilot、审批、确认、交接、催办、SLA 和人工接管写审计日志，主决策/管理员可打开审计日志页查询。
+- **Copilot 评测**：10 条工具调用用例，报告工具选择准确率、动作准确率、错误动作率、groundedness、延迟、token 和成本；`--mode live` 使用真实模型，`--mode mock` 只验证评测链路。
+- **页面拆分**：选品结果、客服归因、领域对话拆为独立组件；审计页、管理卡片、工作流表、图表、Markdown 分别懒加载。
 - **页面主题配色**：登录页或侧栏可切换品牌蓝 / 松石青 / 暮紫 / 莓果 / 琥珀 / 石墨六套深色主题；CSS token、侧栏、卡片、聊天区和 Ant Design 主色同步变化，并保存在本机浏览器。
 - **结果总结图表**：选品结果包含 SKU 指标、结论/毛利率/风险分布图表、数据表、风险、数据缺口和待办。环图显示数量与占比，毛利率按 SKU 降序，风险按等级着色，悬停可查看原始值。
 - **SLA 自动升级**：后台每 15 分钟巡检，超时未审批、未分配/未接手交接和未处理催办会生成幂等提醒；只提醒，不自动审批或发布。
@@ -60,6 +65,10 @@ FastAPI 本机运营工作区 API
   ├─ 选品 Agent 流水线（/api/run）
   ├─ 资料解析、财务测算、风险规则、报告
   ├─ SQLite 合成演示库（只读数据源）
+  ├─ 平台库（SQLAlchemy + Alembic）：审计 / 队列 / 调度租约 / Copilot 记忆 / 评测
+  ├─ 独立 scheduler + worker（异步 SLA / Copilot 评测）
+  ├─ 可观测性：request id / JSON 日志 / OTel / 审计查询
+  ├─ 评测：Copilot 10 条用例 + 既有 18 条选品回归
   └─ DeepSeek / Mock 模型配置
 ```
 
@@ -103,6 +112,7 @@ AUTH_TEAM_JSON=[{"id":"u_listing_a","username":"listing_a","name":"上新-A","ro
 cd selection-agent-backend/backend
 python -m pip install -r requirements.txt
 Copy-Item .env.example .env    # macOS/Linux 使用 cp .env.example .env
+python -m alembic upgrade head
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
@@ -140,7 +150,20 @@ python -m compileall -q app
 python -m pytest -q
 ```
 
-后端测试固定使用 Mock 模式；当前共 151 个后端测试，另有 5 个浏览器回归用例。合成样本在 `selection-agent-backend/backend/app/data/samples`，缺失样本会导致选品流水线测试失败。
+后端测试固定使用 Mock 模式；当前共 168 个后端测试，另有 6 个浏览器回归用例。Copilot 评测另有 10 条用例（`--mode mock` 验证链路，`--mode live` 用真实模型）。合成样本在 `selection-agent-backend/backend/app/data/samples`，缺失样本会导致选品流水线测试失败。
+
+平台库迁移和独立进程命令：
+
+```powershell
+python -m alembic upgrade head
+# 可选：$env:SLA_SCHEDULER_MODE = "external"
+python -m app.scheduler --once
+python -m app.worker --drain
+python -m app.copilot_eval --mode mock --output runs/eval/copilot_report.json
+python -m app.copilot_eval --mode live --output runs/eval/copilot_report_live.json
+```
+
+更多设计见 [架构升级说明](docs/ARCHITECTURE_UPGRADE.md)。
 
 ## 主要接口
 
@@ -150,6 +173,10 @@ python -m pytest -q
 | `GET /api/auth/me` | 当前登录用户和权限 |
 | `GET /api/management/overview` | 主决策全局总览 |
 | `POST /api/management/agent/chat` | 管理 Agent 对话，可执行催办/改派/升级检查 |
+| `GET /api/audit/logs` | 审计日志查询（主决策/管理员，按组织隔离） |
+| `GET /api/jobs` | 后台任务队列查询 |
+| `POST /api/jobs/copilot-eval` | 异步触发 Copilot 评测 |
+| `GET /api/jobs/copilot-eval/latest` | 最新 Copilot 评测报告 |
 | `POST /api/management/reminders` | 发起提醒/催办 |
 | `GET /api/management/team` | 按岗位查看可改派负责人 |
 | `POST /api/management/handoffs/{id}/reassign` | 主决策改派交接任务 |
@@ -246,7 +273,7 @@ python -m pytest -q
 ## 技术栈
 
 - 前端：React 18、TypeScript、Vite、Ant Design；角色导航、页面配置、审批队列、管理审批/交接卡片与工作流视图已从 `App.tsx` 拆出；审批页、工作流视图、图表与 Markdown 渲染按需加载，React / Ant Design 独立分包，并增加全局错误边界
-- 后端：Python、FastAPI、Pydantic、SQLite、pytest
+- 后端：Python、FastAPI、Pydantic、SQLAlchemy、Alembic、SQLite/PostgreSQL、pytest；可选 OpenTelemetry
 - Agent：自定义 Agent loop 与独立 Skill；规则和确定性计算负责业务数字，可选模型用于规划/语言处理
 
 ## 目录

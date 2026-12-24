@@ -49,6 +49,19 @@ class Settings(BaseSettings):
     handoff_sla_hours: float = 48.0
     reminder_sla_hours: float = 24.0
 
+    # 平台库：审计、队列、调度租约、Copilot 会话记忆等跨进程状态。
+    # 默认 SQLite，生产可设置 PLATFORM_DATABASE_URL=postgresql+psycopg://...
+    platform_database_url: str = f"sqlite:///{(RUNS_DIR / 'platform.sqlite3').as_posix()}"
+    # inline：兼容本地演示；external：由 app.scheduler + app.worker 独立进程运行；off：关闭
+    sla_scheduler_mode: str = "inline"
+    worker_poll_seconds: float = 2.0
+
+    # OpenTelemetry：默认关闭；设置 OTEL_ENABLED=1 后输出 OTLP 或控制台 span
+    otel_enabled: bool = False
+    otel_service_name: str = "selection-agent-backend"
+    otel_exporter_otlp_endpoint: str = ""
+    log_json: bool = True
+
     # 数据接入：文件 / 只读数据库并行支持
     database_url: str = DEFAULT_DATABASE_URL
     db_row_limit: int = 5000

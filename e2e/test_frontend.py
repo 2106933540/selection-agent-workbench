@@ -67,6 +67,14 @@ def test_operator_lands_in_role_scoped_workbench(page: Page) -> None:
     expect(page.get_by_text("管理总览", exact=True)).to_have_count(0)
 
 
+def test_manager_can_open_audit_log(page: Page) -> None:
+    sign_in(page, "主决策-王总")
+    expect(page.get_by_text("管理总览", exact=True).first).to_be_visible(timeout=20_000)
+    page.get_by_role("button", name=re.compile("审计日志")).click()
+    expect(page.get_by_text("最近动作", exact=True)).to_be_visible(timeout=20_000)
+    expect(page.get_by_text("按组织隔离 · 仅主决策和管理员可读", exact=False)).to_be_visible()
+
+
 def test_manager_overview_cards_and_lazy_views(page: Page) -> None:
     sign_in(page, "主决策-王总")
     expect(page.get_by_text("管理总览", exact=True).first).to_be_visible(timeout=20_000)
@@ -136,3 +144,7 @@ def test_production_bundle_loads_management_chunks_on_demand(page: Page) -> None
     assert any("ManagementSlaCard-" in url for url in requests), "SLA 卡片应按需加载"
     assert any("ManagementApprovalCard-" in url for url in requests), "审批卡片应按需加载"
     assert any("ManagementHandoffCard-" in url for url in requests), "交接卡片应按需加载"
+
+    page.get_by_role("button", name=re.compile("审计日志")).click()
+    expect(page.get_by_text("最近动作", exact=True)).to_be_visible(timeout=20_000)
+    assert any("AuditPage-" in url for url in requests), "审计页应按需加载"
