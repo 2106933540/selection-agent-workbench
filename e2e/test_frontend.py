@@ -413,6 +413,7 @@ def _case_summary(case_id: str = "selection_case_1") -> dict:
         "listing_workflow_id": None, "review_workflow_id": None, "market_workflow_id": None, "workflow_ids": [case_id],
         "key_metrics": {"gross_margin_rate": 0.34, "risk_total": 2, "recommend_count": 1, "sku_count": 2},
         "tasks": [], "my_action": True, "comment_count": 0, "mentions_me": 0,
+        "policy_status": "pass", "policy_checks": [],
     }
 
 
@@ -607,3 +608,66 @@ def test_mention_notification_opens_the_case_detail(page: Page) -> None:
     page.locator(".wb-notification-drawer .wb-notification-row").filter(has_text="提及").click()
     expect(page.locator(".case-detail-head h2")).to_contain_text("SKU-A", timeout=20_000)
     expect(page.locator(".case-detail-head h2")).to_contain_text("轻薄短款羽绒服")
+
+def test_admin_policy_page_updates_org_sla_and_risk_rules(page: Page) -> None:
+    policy = {"org_id": "demo", "operator_sla_hours": 12, "manager_sla_hours": 24, "listing_sla_hours": 24, "min_gross_margin": 0.30, "max_risk_total": 3, "updated_by": "", "updated_at": ""}
+    bodies = []
+
+    def get_policy(route):
+        route.fulfill(status=200, content_type="application/json", body=json.dumps({"policy": policy, "defaults": {}}, ensure_ascii=False))
+
+    def put_policy(route):
+        body = json.loads(route.request.post_data or "{}")
+        bodies.append(body)
+        policy.update(body)
+        policy["updated_by"] = "管理员"
+        policy["updated_at"] = "2026-12-24T19:00:00+00:00"
+        route.fulfill(status=200, content_type="application/json", body=json.dumps({"policy": policy}, ensure_ascii=False))
+
+    page.route("**/api/policies/case", lambda route: put_policy(route) if route.request.method == "PUT" else get_policy(route))
+    sign_in(page, "管理员")
+    page.get_by_role("button", name=re.compile("策略配置")).click()
+    expect(page.locator(".wb-policy-page")).to_be_visible(timeout=20_000)
+    expect(page.locator("#policy-operator-sla")).to_have_value("12")
+    page.locator("#policy-operator-sla").fill("4")
+    page.locator("#policy-manager-sla").fill("8")
+    page.locator("#policy-listing-sla").fill("16")
+    page.locator("#policy-margin").fill("40")
+    page.locator("#policy-risk").fill("1")
+    page.get_by_role("button", name="保存策略", exact=True).click()
+    expect(page.get_by_text("策略已保存，新的 SLA 与风险准入立即应用于 Case", exact=False)).to_be_visible(timeout=20_000)
+    assert bodies and bodies[-1]["operator_sla_hours"] == 4 and bodies[-1]["min_gross_margin"] == 0.4 and bodies[-1]["max_risk_total"] == 1
+
+
+def test_case_policy_exception_approval_requires_special_reason(page: Page) -> None:
+    summary = {**_case_summary(), "stage": "待主决策审批", "stage_key": "manager_selection", "next_role": "manager", "next_role_label": "主决策", "next_action": "审批选品结论", "action_type": "open_approvals", "my_action": True, "pending_approval_count": 1, "policy_status": "fail", "policy_checks": [{"key": "gross_margin", "label": "预估毛利率", "actual": 0.34, "expected": "≥ 40.0%", "passed": False}, {"key": "risk_total", "label": "风险项", "actual": 2, "expected": "≤ 1", "passed": False}]}
+    approval = {"id": "apr_policy_1", "workflow_id": "selection_case_1", "title": "审批选品结论 · SKU-A", "status": "pending", "requested_by": "运营-小张", "created_at": "2026-12-24T16:30:00+00:00", "diff": {"kind": "new", "items": [{"field": "预估毛利率", "before": None, "after": "34.0%"}]}}
+    detail = {**summary, "handoff": None, "handoffs": [], "approvals": [approval], "timeline": [], "comments": [], "reminders": [], "evidence": [], "workflows": []}
+    state = {"summary": summary, "detail": detail}
+    bodies = []
+
+    def decide(route):
+        body = json.loads(route.request.post_data or "{}")
+        bodies.append(body)
+        state["detail"]["approvals"][0].update(status="approved", comment=body.get("comment", ""), decided_by="主决策-王总")
+        state["detail"].update({"stage": "待上新接手", "stage_key": "listing_handoff", "next_role": "listing", "next_role_label": "上新", "next_action": "接手上新案件", "action_type": "accept_handoff", "my_action": False, "pending_approval_count": 0})
+        route.fulfill(status=200, content_type="application/json", body=json.dumps({"approval": state["detail"]["approvals"][0], "workflow": {"id": "selection_case_1", "status": "approved"}}, ensure_ascii=False))
+
+    page.route("**/api/cases?scope=*", lambda route: route.fulfill(status=200, content_type="application/json", body=json.dumps({"cases": [state["summary"]], "summary": {"mine": 1, "overdue": 0, "open": 1, "completed": 0, "total": 1}, "role": "manager", "scope": "mine"}, ensure_ascii=False)))
+    page.route("**/api/cases/selection_case_1", lambda route: route.fulfill(status=200, content_type="application/json", body=json.dumps(state["detail"], ensure_ascii=False)))
+    page.route("**/api/cases/mentionable-users", lambda route: route.fulfill(status=200, content_type="application/json", body='{"users": []}'))
+    page.route("**/api/workflows/approvals/apr_policy_1/decision", decide)
+    sign_in(page, "主决策-王总")
+    expect(page.locator(".case-table tbody tr")).to_have_count(1, timeout=20_000)
+    page.locator(".case-table tbody tr").click()
+    expect(page.locator(".case-policy-card")).to_contain_text("例外 · 需特批")
+    expect(page.locator(".case-policy-card")).to_contain_text("不通过")
+    page.locator("#case-approval-panel").get_by_role("button", name=re.compile(r"批\s*准")).click()
+    expect(page.locator(".ant-modal-title")).to_contain_text("批准审批项")
+    page.get_by_role("button", name="确认批准", exact=True).click()
+    expect(page.get_by_text("策略例外必须填写特批说明", exact=True)).to_be_visible(timeout=20_000)
+    assert not bodies, "策略例外不填说明不能提交"
+    page.locator("#case-decision-comment").fill("毛利率略低于策略线，同意小单试销并设置两周复盘")
+    page.get_by_role("button", name="确认批准", exact=True).click()
+    expect(page.get_by_text("已批准，案件状态已更新", exact=False)).to_be_visible(timeout=20_000)
+    assert bodies and bodies[-1]["comment"].startswith("毛利率略低于策略线")

@@ -231,6 +231,16 @@ def update_approval_diff(approval_id: str, diff: dict[str, Any]) -> None:
         conn.execute("UPDATE approvals SET diff_json=? WHERE id=?", (_json(diff), approval_id))
 
 
+def get_approval(approval_id: str) -> dict[str, Any]:
+    with _connect() as conn:
+        row = conn.execute("SELECT * FROM approvals WHERE id=?", (approval_id,)).fetchone()
+    if not row:
+        raise KeyError(approval_id)
+    item = dict(row)
+    item["diff"] = _loads(item.pop("diff_json", "{}"), {})
+    return item
+
+
 def list_approvals(status: str | None = None) -> list[dict[str, Any]]:
     query = """SELECT a.*, w.type AS workflow_type, w.sku, w.channel, w.title AS workflow_title,
                       w.owner_role, w.created_by, w.context_json

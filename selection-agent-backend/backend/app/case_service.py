@@ -12,12 +12,12 @@ import json
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+from app import case_policy
 from app.case_collab import comments_by_case, list_comments
 from app.platform_db import AssistantTask, session_scope
 from app.workflows import store
 
 ROLE_LABELS = {"operator": "运营", "manager": "主决策", "listing": "上新", "admin": "管理员"}
-SLA_HOURS = {"operator": 12, "manager": 24, "listing": 24}
 
 
 def _parse_dt(value: Any) -> datetime | None:
@@ -144,6 +144,7 @@ def _build_case(
     market: dict[str, Any] | None,
     all_handoffs: dict[str, dict[str, Any]],
     tasks: list[AssistantTask],
+    policy: dict[str, Any],
 ) -> dict[str, Any]:
     root = selection or listing or market or review
     if not root:
@@ -185,7 +186,7 @@ def _build_case(
     created_candidates = [str(item.get("created_at") or "") for item in (selection, listing, review, market) if item]
     created_at = min(created_candidates) if created_candidates else str(root.get("created_at") or "")
     next_role = stage.get("next_role")
-    sla = SLA_HOURS.get(str(next_role or ""), 24)
+    sla = {"operator": policy["operator_sla_hours"], "manager": policy["manager_sla_hours"], "listing": policy["listing_sla_hours"]}.get(str(next_role or ""), 24.0)
     updated_dt = _parse_dt(updated_at) or now
     due_dt = updated_dt + timedelta(hours=sla)
     overdue = bool(stage.get("status") == "open" and now > due_dt)
@@ -218,6 +219,8 @@ def _build_case(
         "review_workflow_id": review_id or None,
         "market_workflow_id": str(market["id"]) if market else None,
         "workflow_ids": workflow_ids,
+        "policy_checks": case_policy.policy_checks(metrics, policy),
+        "policy_status": case_policy.policy_status(case_policy.policy_checks(metrics, policy)),
         "key_metrics": {
             "gross_margin_rate": metrics.get("gross_margin_rate"),
             "expected_gross_margin_rate": metrics.get("expected_gross_margin_rate"),
@@ -241,6 +244,7 @@ def list_cases(user: dict[str, Any], *, scope: str = "mine") -> dict[str, Any]:
     org = str((user.get("scope") or {}).get("org") or "demo")
     tasks = _load_tasks(org)
     comments = comments_by_case(org)
+    policy = case_policy.get_policy(org)
     by_selection: dict[str, dict[str, Any]] = {}
     for handoff in handoffs:
         key = str(handoff.get("selection_workflow_id") or "")
@@ -272,15 +276,15 @@ def list_cases(user: dict[str, Any], *, scope: str = "mine") -> dict[str, Any]:
         if listing is None and handoff and handoff.get("status") == "accepted":
             listing = next((candidate for candidate in listing_by_id.values() if str(_dict(candidate.get("context")).get("handoff_id") or "") == str(handoff.get("id") or "")), None)
         review = review_by_listing.get(str(listing["id"])) if listing else None
-        cases.append(_build_case("selection", selection=item, selection_handoff=handoff, listing=listing, review=review, market=None, all_handoffs=by_selection, tasks=tasks))
+        cases.append(_build_case("selection", selection=item, selection_handoff=handoff, listing=listing, review=review, market=None, all_handoffs=by_selection, tasks=tasks, policy=policy))
     for key, item in workflows.items():
         if item.get("type") == "listing" and key not in attached_listings:
             review = review_by_listing.get(key)
-            cases.append(_build_case("listing", selection=None, selection_handoff=None, listing=item, review=review, market=None, all_handoffs=by_selection, tasks=tasks))
+            cases.append(_build_case("listing", selection=None, selection_handoff=None, listing=item, review=review, market=None, all_handoffs=by_selection, tasks=tasks, policy=policy))
         elif item.get("type") == "market_comparison":
-            cases.append(_build_case("market", selection=None, selection_handoff=None, listing=None, review=None, market=item, all_handoffs=by_selection, tasks=tasks))
+            cases.append(_build_case("market", selection=None, selection_handoff=None, listing=None, review=None, market=item, all_handoffs=by_selection, tasks=tasks, policy=policy))
         elif item.get("type") == "post_launch_review" and key not in attached_reviews:
-            cases.append(_build_case("review", selection=None, selection_handoff=None, listing=None, review=item, market=None, all_handoffs=by_selection, tasks=tasks))
+            cases.append(_build_case("review", selection=None, selection_handoff=None, listing=None, review=item, market=None, all_handoffs=by_selection, tasks=tasks, policy=policy))
     user_id = str(user.get("id") or user.get("username") or "")
     for item in cases:
         item["my_action"] = bool(item.get("next_role") == user.get("role"))
@@ -307,6 +311,7 @@ def get_case(case_id: str, user: dict[str, Any]) -> dict[str, Any] | None:
     org = str((user.get("scope") or {}).get("org") or "demo")
     tasks = _load_tasks(org)
     comments = list_comments(org, case_id)
+    policy = case_policy.get_policy(org)
     listing_by_id = {key: item for key, item in workflows.items() if item.get("type") == "listing"}
     review_by_listing: dict[str, dict[str, Any]] = {}
     for key, item in workflows.items():
@@ -331,7 +336,7 @@ def get_case(case_id: str, user: dict[str, Any]) -> dict[str, Any] | None:
         listing = None
     built = _build_case(
         "selection" if selection else ("listing" if kind == "listing" else ("market" if kind == "market_comparison" else "review")),
-        selection=selection, selection_handoff=handoff, listing=listing, review=review, market=market, all_handoffs={case_id: handoff} if handoff else {}, tasks=tasks,
+        selection=selection, selection_handoff=handoff, listing=listing, review=review, market=market, all_handoffs={case_id: handoff} if handoff else {}, tasks=tasks, policy=policy,
     )
     built["my_action"] = bool(built.get("next_role") == user.get("role"))
     linked = [item for item in (selection, listing, review, market) if item]

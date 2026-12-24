@@ -136,3 +136,33 @@ def test_case_nudge_creates_targeted_reminder_and_shows_history():
     assert reminder["workflow_id"] == case_id and reminder["source"] == "case_nudge"
     detail = client.get(f"/api/cases/{case_id}").json()
     assert any(item["id"] == reminder["id"] for item in detail["reminders"])
+
+def test_case_policy_drives_sla_and_risk_checks():
+    case_id = _seed_selection()
+    default_case = next(item for item in client.get("/api/cases?scope=all").json()["cases"] if item["id"] == case_id)
+    assert default_case["sla_hours"] == 12.0 and default_case["policy_status"] == "pass"
+    assert all(item["passed"] for item in default_case["policy_checks"])
+    updated = client.put("/api/policies/case", json={"operator_sla_hours": 2, "manager_sla_hours": 4, "listing_sla_hours": 8, "min_gross_margin": 0.40, "max_risk_total": 1})
+    assert updated.status_code == 200
+    policy = client.get("/api/policies/case").json()["policy"]
+    assert policy["operator_sla_hours"] == 2 and policy["min_gross_margin"] == 0.40
+    case = next(item for item in client.get("/api/cases?scope=all").json()["cases"] if item["id"] == case_id)
+    assert case["sla_hours"] == 2.0 and case["policy_status"] == "fail"
+    assert len([item for item in case["policy_checks"] if item["passed"] is False]) == 2
+    detail = client.get(f"/api/cases/{case_id}").json()
+    assert detail["policy_status"] == "fail" and detail["sla_hours"] == 2.0
+
+
+def test_policy_exception_requires_comment_before_approval():
+    case_id = _seed_selection()
+    store.confirm_selection(case_id, "运营-小张")
+    approval_id = store.create_approval(case_id, "审批选品结论")
+    client.put("/api/policies/case", json={"operator_sla_hours": 12, "manager_sla_hours": 24, "listing_sla_hours": 24, "min_gross_margin": 0.40, "max_risk_total": 1})
+    empty = client.post(f"/api/workflows/approvals/{approval_id}/decision", json={"decision": "approved", "comment": ""})
+    assert empty.status_code == 422 and "特批说明" in empty.json()["detail"]
+    still_pending = store.get_approval(approval_id)
+    assert still_pending["status"] == "pending"
+    decided = client.post(f"/api/workflows/approvals/{approval_id}/decision", json={"decision": "approved", "comment": "毛利率低于策略线，负责人特批小单试销"})
+    assert decided.status_code == 200
+    assert decided.json()["approval"]["comment"] == "毛利率低于策略线，负责人特批小单试销"
+    assert decided.json()["workflow"]["status"] == "approved"

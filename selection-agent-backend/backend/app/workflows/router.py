@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 
 from app.auth import get_current_user, require_permission
 from app.listing import ListingWorkflowRequest, execute_listing_workflow
-from app import industry
+from app import industry, case_policy
 from app.workflows import store
 from app.audit import record_audit
 from app.platform_db import AssistantTask, session_scope
@@ -90,6 +90,23 @@ def _advance_assistant_tasks(
                 row.workflow_id = set_workflow_id
 
 
+def _policy_exception_required(approval_id: str, user: dict[str, Any]) -> bool:
+    try:
+        approval = store.get_approval(approval_id)
+        workflow = store.get_workflow(str(approval.get("workflow_id") or ""))
+    except KeyError:
+        return False
+    org = str((user.get("scope") or {}).get("org") or "demo")
+    return case_policy.approval_requires_exception(workflow, case_policy.get_policy(org))
+
+
+def _ensure_policy_exception(approval_ids: list[str], user: dict[str, Any], decision: str, comment: str) -> None:
+    if decision != "approved" or comment.strip():
+        return
+    if any(_policy_exception_required(approval_id, user) for approval_id in approval_ids):
+        raise HTTPException(status_code=422, detail="该选品未通过组织风险策略，批准必须填写特批说明")
+
+
 def _after_approval(approval: dict[str, Any], user: dict[str, Any]) -> None:
     workflow_id = str(approval.get("workflow_id") or "")
     status = approval.get("status")
@@ -124,6 +141,7 @@ def decide_batch(request: BatchApprovalDecision, user: dict = Depends(require_pe
     missing: list[str] = []
     blocked: list[str] = []
     _require_rejection_reason(request.decision, request.comment)
+    _ensure_policy_exception(request.approval_ids, user, request.decision, request.comment)
     for approval_id in request.approval_ids:
         try:
             decided.append(store.decide_approval(
@@ -146,6 +164,7 @@ def decide_batch(request: BatchApprovalDecision, user: dict = Depends(require_pe
 @router.post("/approvals/{approval_id}/decision")
 def decide(approval_id: str, decision: ApprovalDecision, user: dict = Depends(require_permission("approval:decide"))) -> dict[str, Any]:
     _require_rejection_reason(decision.decision, decision.comment)
+    _ensure_policy_exception([approval_id], user, decision.decision, decision.comment)
     try:
         approval = store.decide_approval(
             approval_id,

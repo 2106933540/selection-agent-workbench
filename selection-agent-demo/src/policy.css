@@ -1,0 +1,19 @@
+.wb-policy-page { display: flex; flex-direction: column; gap: 12px; }
+.policy-intro { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 5px 2px; }
+.policy-intro p { margin: 4px 0 0; color: #61758e; font-size: 12px; }
+.policy-intro p b { color: #294763; }
+.policy-note { border-color: #d8e6fa !important; background: #f7fbff !important; }
+.policy-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.policy-card-title { display: inline-flex; align-items: center; gap: 7px; }
+.policy-field { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 13px 0; border-top: 1px solid #edf2f8; }
+.policy-field > label { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.policy-field b { color: #2e4a68; font-size: 12px; }
+.policy-field small { color: #8b9bad; font-size: 10px; }
+.policy-field .ant-input-number { width: 154px; flex: none; }
+.policy-preview { margin-top: 6px; padding: 10px 11px; border: 1px solid #e7eef8; border-radius: 9px; background: #f8fbff; }
+.policy-preview > small { color: #8998aa; font-size: 10px; }
+.policy-preview > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 6px; color: #6b7d92; font-size: 11px; }
+.policy-preview b { color: #2f5179; font-size: 12px; }
+.policy-preview .ant-tag { margin-inline-end: 0; }
+.policy-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 2px 2px; color: #8c9bae; font-size: 10px; }
+@media (max-width: 900px) { .policy-grid { grid-template-columns: 1fr; } .policy-footer { align-items: flex-start; flex-direction: column; } }

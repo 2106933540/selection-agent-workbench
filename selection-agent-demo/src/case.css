@@ -117,3 +117,12 @@
 .case-reminder-row > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .case-reminder-row b { color: #3b536d; font-size: 11px; font-weight: 550; line-height: 1.5; }
 .case-reminder-row small { color: #8e9db0; font-size: 9px; }
+
+/* Policy checks inside a case */
+.case-policy-card { margin: 12px 0; }
+.case-policy-card.policy-exception { border-color: #f1c8bd !important; background: #fffaf8; }
+.case-policy-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 58px; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid #edf2f8; }
+.case-policy-row > span { display: flex; flex-direction: column; gap: 2px; color: #7c8ea3; font-size: 10px; }
+.case-policy-row > span:first-child b { color: #324e6b; font-size: 12px; }
+.case-policy-row > span b { color: #416187; font-size: 11px; }
+.case-policy-row .ant-tag { margin-inline-end: 0; justify-self: end; }

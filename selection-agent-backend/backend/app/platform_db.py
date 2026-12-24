@@ -144,6 +144,20 @@ class CaseComment(Base):
     )
 
 
+class CasePolicy(Base):
+    """Per-organization policy for Case SLA and selection risk admission."""
+
+    __tablename__ = "case_policies"
+    org_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    operator_sla_hours: Mapped[float] = mapped_column(Float, nullable=False, default=12.0)
+    manager_sla_hours: Mapped[float] = mapped_column(Float, nullable=False, default=24.0)
+    listing_sla_hours: Mapped[float] = mapped_column(Float, nullable=False, default=24.0)
+    min_gross_margin: Mapped[float] = mapped_column(Float, nullable=False, default=0.30)
+    max_risk_total: Mapped[float] = mapped_column(Float, nullable=False, default=3.0)
+    updated_by: Mapped[str] = mapped_column(String(120), nullable=False, default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now)
+
+
 class Workflow(Base):
     __tablename__ = "workflows"
     id: Mapped[str] = mapped_column(String(80), primary_key=True)

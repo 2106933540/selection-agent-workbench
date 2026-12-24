@@ -216,11 +216,20 @@ OTEL_EXPORTER_OTLP_ENDPOINT=
 - `POST /api/cases/{id}/nudge` 复用 `task:remind` 权限和既有 reminders；不能催办自己/已结束案件，逾期案件升级为 urgent 并要求 `task:urge`。催办同时写审计和 Case 历史。
 - Case 详情和通知中心使用 focusCaseId 深链，从提醒/提及通知进入具体 Case 抽屉，不跳回旧工作区。
 
+## 10. 可复用业务规则：SLA 与选品风险准入
+
+- 新增 `case_policies`（组织级单行）和迁移 `d4a6c8e0b1f2`；字段包括三类岗位 SLA、最低预估毛利率、风险上限、最近更新人/时间。
+- `GET/PUT /api/policies/case`：所有成员可读；更新要求 `config:manage` 并写 `case.policy.update` 审计。管理员可在“策略配置”编辑，主决策只读。
+- Case 读模型不再硬编码 SLA：按组织策略动态计算 due/overdue；`policy_checks` 实时对照实际毛利率、风险数，返回 pass/fail/unknown；队列与详情显示通过、例外或待补数据。
+- 风险检查只做提示和准入判断，不自动改 workflow 状态或发布。策略例外的主决策批准必须填写特批说明：前端模态强制，后端在单条与批量审批前校验（无说明返回 422），意见进入审批记录与审计。
+- 历史 Case 保留当时 SLAs/意见；策略更新只影响之后读取与决定。风险值缺失标记为待补数据，不默认通过。
+
+
 ## 验证
 
 ```text
-backend pytest：205 passed
-browser Playwright：22 passed
+backend pytest：207 passed
+browser Playwright：24 passed
 frontend tsc -b：通过
 frontend vite build：通过
 Alembic upgrade head：通过

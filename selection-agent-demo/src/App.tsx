@@ -27,6 +27,7 @@ const AgentHubPage = lazy(() => import('./AgentHubPage'))
 const CompetitorPage = lazy(() => import('./CompetitorPage'))
 const AutomationPage = lazy(() => import('./AutomationPage'))
 const CaseWorkbenchPage = lazy(() => import('./CaseWorkbenchPage'))
+const PolicyPage = lazy(() => import('./PolicyPage'))
 import { agents, roleNavigation, tabItems, pageLabels, pageDescriptions, pageIcons, ROLE_CARDS, type Domain, type Page, type Tab } from './appConfig'
 import { acceptHandoff, ackReminder, createReminder, fetchHandoffs, fetchManagementOverview, fetchMyReminders, fetchTeam, reassignHandoff, runEscalation, sendManagementChat, setHandoffPriority, type Handoff, type ManagementOverview, type Reminder, type TeamMember } from './managementApi'
 import { confirmSelection, controlWorkflow, decideApproval, decideApprovalBatch, fetchApprovals, fetchWorkflow, fetchWorkflows, importSelectionWorkflow, runPostLaunchReview, type ApprovalItem, type ReviewResult, type WorkflowRecord, type WorkflowSummary } from './workflowApi'
@@ -2186,6 +2187,7 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
           : tab === 'collab' ? renderCollab()
             : renderRunTab()
     : page === 'assistant' ? renderAssistant()
+    : page === 'policy' ? <Suspense fallback={<div className="wb-page-stack"><Card className="ops-panel" size="small"><Skeleton active paragraph={{ rows: 8 }} /></Card></div>}><PolicyPage user={user} /></Suspense>
     : page === 'cases' ? <Suspense fallback={<div className="wb-page-stack"><Card className="ops-panel" size="small"><Skeleton active paragraph={{ rows: 8 }} /></Card></div>}><CaseWorkbenchPage user={user} onNavigate={openPage} onOpenWorkflow={id => void openWorkflowDetail(id)} onStartListing={handoff => startListingFromHandoff(handoff as Handoff)} focusCaseId={focusCaseId} onFocusHandled={() => setFocusCaseId('')} /></Suspense>
     : page === 'voice' ? <div className="wb-page-stack">{renderFeedbackCard()}{renderConversation()}</div>
     : isConversationPage ? renderConversation()

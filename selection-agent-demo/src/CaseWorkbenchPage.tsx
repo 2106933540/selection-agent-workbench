@@ -136,6 +136,7 @@ export default function CaseWorkbenchPage({ user, onNavigate, onOpenWorkflow, on
     if (!decisionApproval || decisionBusy) return
     const comment = decisionComment.trim()
     if (decisionKind === 'rejected' && !comment) { message.warning('驳回必须填写原因'); return }
+    if (decisionKind === 'approved' && detail?.policy_status === 'fail' && !comment) { message.warning('策略例外必须填写特批说明'); return }
     setDecisionBusy(true)
     try {
       await decideApproval(decisionApproval.id, decisionKind, comment)
@@ -237,7 +238,7 @@ export default function CaseWorkbenchPage({ user, onNavigate, onOpenWorkflow, on
           <tbody>
             {cases.map(item => <tr key={item.id} onClick={() => void openCase(item.id)} tabIndex={0} onKeyDown={event => { if (event.key === 'Enter') void openCase(item.id) }}>
               <td><div className="case-name"><strong>{item.title}</strong><small>{item.id} · {item.channel || '未指定渠道'} · {item.kind} · {item.comment_count} 评论</small></div></td>
-              <td><Tag color={stageTone(item)}>{item.stage}</Tag>{item.overdue && <Tag color="red">超时</Tag>}{item.mentions_me > 0 && <Tag color="blue">@我 {item.mentions_me}</Tag>}</td>
+              <td><Tag color={stageTone(item)}>{item.stage}</Tag>{item.overdue && <Tag color="red">超时</Tag>}{item.policy_status === 'fail' && <Tag color="red">策略例外</Tag>}{item.mentions_me > 0 && <Tag color="blue">@我 {item.mentions_me}</Tag>}</td>
               <td><strong>{item.next_action}</strong><small>{item.next_role_label} · {item.pending_approval_count} 个待审批</small></td>
               <td><div className="case-inline-metrics"><span>毛利 <b>{pct(item.key_metrics.gross_margin_rate)}</b></span><span>风险 <b>{item.key_metrics.risk_total ?? '—'}</b></span><span>准备度 <b>{item.key_metrics.readiness_score ?? '—'}</b></span></div></td>
               <td>{item.evidence_count} 条<small>{item.artifact_count} 个产物</small></td>
@@ -273,6 +274,15 @@ export default function CaseWorkbenchPage({ user, onNavigate, onOpenWorkflow, on
               <Button type="primary" loading={actionBusy} disabled={!detail.my_action && detail.action_type !== 'open_workflow'} onClick={() => void runAction()}>{detail.my_action ? detail.next_action : detail.action_type === 'open_workflow' ? '查看工作流' : `等待${detail.next_role_label}处理`}</Button>
             </div>
           </div>
+        </Card>
+
+        <Card size="small" className={`case-policy-card ${detail.policy_status === 'fail' ? 'policy-exception' : ''}`} title={<span>策略检查 <Tag color={detail.policy_status === 'pass' ? 'green' : detail.policy_status === 'fail' ? 'red' : 'default'}>{detail.policy_status === 'pass' ? '通过' : detail.policy_status === 'fail' ? '例外 · 需特批' : '待补数据'}</Tag></span>}>
+          <p className="wb-note">按当前组织策略实时检查；策略例外不会自动放行，主决策批准时必须填写特批说明。</p>
+          {detail.policy_checks.map(check => <div className="case-policy-row" key={check.key}>
+            <span><b>{check.label}</b><small>当前 {check.actual === null ? '未提供' : check.key === 'gross_margin' ? `${(Number(check.actual) * 100).toFixed(1)}%` : check.actual}</small></span>
+            <span>要求 <b>{check.expected}</b></span>
+            <Tag color={check.passed === true ? 'green' : check.passed === false ? 'red' : 'default'}>{check.passed === true ? '通过' : check.passed === false ? '不通过' : '缺数据'}</Tag>
+          </div>)}
         </Card>
 
         <Card size="small" title={<span>讨论<span className="case-count">{detail.comments.length}</span></span>} className="case-comments-card">
@@ -340,11 +350,12 @@ export default function CaseWorkbenchPage({ user, onNavigate, onOpenWorkflow, on
     </>}>
       <div className="case-decision-modal">
         <p><b>{decisionApproval?.title}</b></p>
-        <p className="wb-note">审批对象：{detail?.title}。{decisionKind === 'approved' ? '批准后流程会按既有规则继续推进。' : '驳回后流程会停止并回到可修改岗位，原因会保留在审批记录中。'}</p>
+        <p className="wb-note">审批对象：{detail?.title}。{decisionKind === 'approved' ? detail?.policy_status === 'fail' ? '该选品未通过组织风险策略，批准属于策略例外，必须写明特批理由。' : '批准后流程会按既有规则继续推进。' : '驳回后流程会停止并回到可修改岗位，原因会保留在审批记录中。'}</p>
         {decisionApproval && <ApprovalDiff approval={decisionApproval} />}
-        <label htmlFor="case-decision-comment" className="case-decision-label">审批意见 {decisionKind === 'rejected' ? '（驳回必填）' : '（可选）'}</label>
-        <Input.TextArea id="case-decision-comment" value={decisionComment} onChange={event => setDecisionComment(event.target.value)} rows={4} maxLength={2000} showCount placeholder={decisionKind === 'rejected' ? '请写明需要补充或修改的内容…' : '可以补充审批意见（可选）…'} />
+        <label htmlFor="case-decision-comment" className="case-decision-label">审批意见 {decisionKind === 'rejected' ? '（驳回必填）' : decisionKind === 'approved' && detail?.policy_status === 'fail' ? '（策略例外，特批说明必填）' : '（可选）'}</label>
+        <Input.TextArea id="case-decision-comment" value={decisionComment} onChange={event => setDecisionComment(event.target.value)} rows={4} maxLength={2000} showCount placeholder={decisionKind === 'rejected' ? '请写明需要补充或修改的内容…' : decisionKind === 'approved' && detail?.policy_status === 'fail' ? '请写明为什么接受这次策略例外…' : '可以补充审批意见（可选）…'} />
         {decisionKind === 'rejected' && !decisionComment.trim() && <p className="wb-note">驳回必须填写原因，否则无法提交。</p>}
+        {decisionKind === 'approved' && detail?.policy_status === 'fail' && !decisionComment.trim() && <p className="wb-note">策略例外必须填写特批说明，否则无法提交。</p>}
       </div>
     </Modal>
   </div>

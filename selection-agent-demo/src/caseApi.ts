@@ -58,6 +58,27 @@ export type CaseSummary = {
   my_action: boolean
   comment_count: number
   mentions_me: number
+  policy_status: 'pass' | 'fail' | 'unknown'
+  policy_checks: PolicyCheck[]
+}
+
+export type PolicyCheck = {
+  key: string
+  label: string
+  actual: number | null
+  expected: string
+  passed: boolean | null
+}
+
+export type CasePolicy = {
+  org_id: string
+  operator_sla_hours: number
+  manager_sla_hours: number
+  listing_sla_hours: number
+  min_gross_margin: number
+  max_risk_total: number
+  updated_by: string
+  updated_at: string
 }
 
 export type MentionableUser = { id: string; name: string; username: string; role: string; role_label: string }
@@ -115,8 +136,8 @@ export function fetchCase(caseId: string): Promise<CaseDetail> {
   return request(`/api/cases/${encodeURIComponent(caseId)}`)
 }
 
-async function send<T>(path: string, body: Record<string, unknown>): Promise<T> {
-  const response = await fetch(path, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+async function send<T>(path: string, body: Record<string, unknown>, method = 'POST'): Promise<T> {
+  const response = await fetch(path, { method, credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
   const payload = await response.json().catch(() => ({}))
   if (!response.ok) throw new Error(String(payload.detail || `请求失败（HTTP ${response.status}）`))
   return payload as T
@@ -135,3 +156,11 @@ export function nudgeCase(caseId: string, payload: { message?: string; urgent?: 
   return send(`/api/cases/${encodeURIComponent(caseId)}/nudge`, payload)
 }
 
+
+export function fetchCasePolicy(): Promise<{ policy: CasePolicy; defaults: Partial<CasePolicy> }> {
+  return request('/api/policies/case')
+}
+
+export function updateCasePolicy(payload: Pick<CasePolicy, 'operator_sla_hours' | 'manager_sla_hours' | 'listing_sla_hours' | 'min_gross_margin' | 'max_risk_total'>): Promise<{ policy: CasePolicy }> {
+  return send('/api/policies/case', payload, 'PUT')
+}
