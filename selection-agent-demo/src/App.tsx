@@ -26,6 +26,7 @@ const AuditPage = lazy(() => import('./AuditPage'))
 const AgentHubPage = lazy(() => import('./AgentHubPage'))
 const CompetitorPage = lazy(() => import('./CompetitorPage'))
 const AutomationPage = lazy(() => import('./AutomationPage'))
+const CaseWorkbenchPage = lazy(() => import('./CaseWorkbenchPage'))
 import { agents, roleNavigation, tabItems, pageLabels, pageDescriptions, pageIcons, ROLE_CARDS, type Domain, type Page, type Tab } from './appConfig'
 import { acceptHandoff, ackReminder, createReminder, fetchHandoffs, fetchManagementOverview, fetchMyReminders, fetchTeam, reassignHandoff, runEscalation, sendManagementChat, setHandoffPriority, type Handoff, type ManagementOverview, type Reminder, type TeamMember } from './managementApi'
 import { confirmSelection, controlWorkflow, decideApproval, decideApprovalBatch, fetchApprovals, fetchWorkflow, fetchWorkflows, importSelectionWorkflow, runPostLaunchReview, type ApprovalItem, type ReviewResult, type WorkflowRecord, type WorkflowSummary } from './workflowApi'
@@ -124,7 +125,7 @@ function isDefaultThreadTitle(title: string): boolean {
 }
 
 export default function App({ user, onLogout }: { user: AuthUser; onLogout: () => Promise<void> }) {
-  const [page, setPage] = useState<Page>('assistant')
+  const [page, setPage] = useState<Page>('cases')
   const [assistantSettingsRequest, setAssistantSettingsRequest] = useState(false)
   const [notificationOpen, setNotificationOpen] = useState(false)
   const [notificationLoading, setNotificationLoading] = useState(false)
@@ -396,7 +397,7 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
     if (handoffBusy) return
     setHandoffBusy(handoff.id)
     try {
-      await acceptHandoff(handoff.id)
+      if (handoff.status === 'pending') await acceptHandoff(handoff.id)
       const sessionId = String(handoff.selection?.context?.session_id || handoff.payload?.selection_session_id || '')
       if (!sessionId) throw new Error('交接任务缺少选品会话')
       const response = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}`, { credentials: 'include' })
@@ -2176,6 +2177,7 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
           : tab === 'collab' ? renderCollab()
             : renderRunTab()
     : page === 'assistant' ? renderAssistant()
+    : page === 'cases' ? <Suspense fallback={<div className="wb-page-stack"><Card className="ops-panel" size="small"><Skeleton active paragraph={{ rows: 8 }} /></Card></div>}><CaseWorkbenchPage user={user} onNavigate={openPage} onOpenWorkflow={id => void openWorkflowDetail(id)} onStartListing={handoff => startListingFromHandoff(handoff as Handoff)} /></Suspense>
     : page === 'voice' ? <div className="wb-page-stack">{renderFeedbackCard()}{renderConversation()}</div>
     : isConversationPage ? renderConversation()
       : page === 'home' ? renderHome()
@@ -2242,7 +2244,7 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
       <main id="wb-main" className="wb-main">
         <header className="ops-header wb-topbar">
           <button type="button" className="wb-menu-btn" aria-label="打开导航菜单" aria-expanded={sidebarOpen} aria-controls="wb-sidebar" onClick={() => setSidebarOpen(true)}><AppIcon name="menu" size={20} /></button>
-          <div className="wb-title"><span className="wb-title-icon"><AppIcon name={pageIcons[page]} size={20} /></span><div><b>{headerTitle}</b><small>{pageDescriptions[page]}</small></div></div>
+          <div className="wb-title"><span className="wb-title-icon"><AppIcon name={pageIcons[page]} size={20} /></span><div><h1>{headerTitle}</h1><small>{pageDescriptions[page]}</small></div></div>
           <div className="wb-topbar-meta">
             {activePack && <Tag className="wb-chip wb-chip-pack"><AppIcon name="layers" size={14} />{activePack.name}</Tag>}
             {llmMode && <Tag className="wb-chip"><AppIcon name="model" size={14} />{/deepseek/i.test(llmMode) ? 'DeepSeek' : llmMode}</Tag>}

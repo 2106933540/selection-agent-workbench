@@ -93,6 +93,12 @@ jobs:
           automation = automation_agent.run_automation_cycle()
           assert automation["workflow_id"].startswith("automation_") and automation["no_auto_publish"] is True
           print("postgres workflow/workspace/competitor/automation ok")
+          from fastapi.testclient import TestClient
+          from app.main import app
+          client = TestClient(app)
+          cases = client.get("/api/cases?scope=all")
+          assert cases.status_code == 200 and cases.json()["summary"]["total"] >= 1
+          print("postgres case read model ok")
           PY
       - name: Exercise AI assistant tasks on PostgreSQL
         env:

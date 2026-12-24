@@ -94,7 +94,11 @@ def _after_approval(approval: dict[str, Any], user: dict[str, Any]) -> None:
     if status != "approved":
         return
     workflow = store.get_workflow(workflow_id)
-    workflow_type = str((workflow or {}).get("type") or "")
+    if not workflow or workflow.get("status") != "approved":
+        # 一个 workflow 可能有多个审批项（如上新的清单、内容、合规），
+        # 只有全部通过、工作流进入 approved 后才能推进/完成 AI 任务。
+        return
+    workflow_type = str(workflow.get("type") or "")
     if workflow_type == "selection":
         try:
             store.create_handoff_for_selection(workflow["id"], actor=str(user.get("name") or user.get("username") or "manager"))

@@ -1,0 +1,199 @@
+import { useCallback, useEffect, useState } from 'react'
+import { Button, Card, Drawer, Empty, Segmented, Skeleton, Tag, message } from 'antd'
+import type { AuthUser } from './authApi'
+import type { Page } from './appConfig'
+import { fetchCase, fetchCases, type CaseDetail, type CaseSummary } from './caseApi'
+import { confirmSelection } from './workflowApi'
+import AppIcon from './icons'
+import './case.css'
+
+type Props = {
+  user: AuthUser
+  onNavigate: (page: Page) => void
+  onOpenWorkflow: (workflowId: string) => void | Promise<void>
+  onStartListing: (handoff: Record<string, any>) => Promise<void>
+}
+
+const STEPS = ['选品分析', '运营确认', '主决策审批', '上新准备', '上线复盘']
+const ROLE_LABEL: Record<string, string> = { operator: '运营', manager: '主决策', listing: '上新', admin: '管理员' }
+
+function stageIndex(key: string): number {
+  if (key === 'operator_confirm') return 1
+  if (key === 'manager_selection') return 2
+  if (['listing_handoff', 'listing_generate', 'manager_listing', 'manager_handoff', 'listing_publish'].includes(key)) return 3
+  if (['manager_review', 'review', 'completed'].includes(key)) return 4
+  return 0
+}
+
+function stageTone(item: CaseSummary): string {
+  if (item.status === 'completed') return 'green'
+  if (item.status === 'rejected') return 'red'
+  if (item.next_role === 'manager') return 'orange'
+  if (item.next_role === 'listing') return 'purple'
+  return 'gold'
+}
+
+function pct(value: number | null | undefined): string {
+  return typeof value === 'number' ? `${(value * 100).toFixed(1)}%` : '—'
+}
+
+export default function CaseWorkbenchPage({ user, onNavigate, onOpenWorkflow, onStartListing }: Props) {
+  const [cases, setCases] = useState<CaseSummary[]>([])
+  const [summary, setSummary] = useState({ mine: 0, overdue: 0, open: 0, completed: 0, total: 0 })
+  const [scope, setScope] = useState<'mine' | 'all'>(user.role === 'admin' ? 'all' : 'mine')
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [selectedId, setSelectedId] = useState('')
+  const [detail, setDetail] = useState<CaseDetail | null>(null)
+  const [detailLoading, setDetailLoading] = useState(false)
+  const [actionBusy, setActionBusy] = useState(false)
+
+  const load = useCallback(async (quiet = false) => {
+    if (!quiet) setLoading(true)
+    try {
+      const payload = await fetchCases(scope)
+      setCases(payload.cases)
+      setSummary(payload.summary)
+      setError('')
+    } catch (err) {
+      setError((err as Error).message)
+    } finally {
+      setLoading(false)
+    }
+  }, [scope])
+
+  useEffect(() => { void load() }, [load])
+
+  const openCase = async (caseId: string) => {
+    setSelectedId(caseId)
+    setDetail(null)
+    setDetailLoading(true)
+    try { setDetail(await fetchCase(caseId)) }
+    catch (err) { message.error((err as Error).message) }
+    finally { setDetailLoading(false) }
+  }
+
+  const reloadDetail = async () => {
+    if (!selectedId) return
+    setDetail(await fetchCase(selectedId))
+    await load(true)
+  }
+
+  const closeDetail = () => { setSelectedId(''); setDetail(null) }
+
+  const runAction = async () => {
+    if (!detail || actionBusy) return
+    const action = detail.action_type
+    if (action === 'confirm_selection') {
+      if (!detail.selection_session_id) { message.error('缺少选品会话'); return }
+      setActionBusy(true)
+      try {
+        await confirmSelection(detail.selection_session_id)
+        message.success('已确认选品结论，案件进入主决策审批')
+        await reloadDetail()
+      } catch (err) { message.error((err as Error).message) }
+      finally { setActionBusy(false) }
+      return
+    }
+    if (action === 'accept_handoff' || action === 'open_listing') {
+      if (detail.handoff && onStartListing) {
+        closeDetail()
+        try { await onStartListing(detail.handoff) }
+        catch (err) { message.error((err as Error).message) }
+        return
+      }
+      if (action === 'accept_handoff') { message.error('缺少交接单'); return }
+    }
+    closeDetail()
+    if (action === 'open_approvals') onNavigate('approvals')
+    else if (action === 'open_listing') onNavigate('listing')
+    else if (action === 'open_review') onNavigate('review')
+    else if (action === 'open_workflow') {
+      void onOpenWorkflow(detail.listing_workflow_id || detail.review_workflow_id || detail.selection_workflow_id || detail.id)
+    }
+  }
+
+  return <div className="wb-case-page">
+    <div className="case-page-head">
+      <div>
+        <p className="case-role-context"><b>{ROLE_LABEL[user.role] || user.role}视角</b> · 先看待我处理的案件，再进入证据、审批和交接。</p>
+      </div>
+      <div className="case-summary-strip">
+        <div className="primary"><small>待我处理</small><strong>{summary.mine}</strong></div>
+        <div className={summary.overdue ? 'warning' : ''}><small>已超时</small><strong>{summary.overdue}</strong></div>
+        <div><small>全组未结</small><strong>{summary.open}</strong></div>
+        <div><small>已完成</small><strong>{summary.completed}</strong></div>
+      </div>
+    </div>
+
+    <Card className="ops-panel case-panel" size="small" title={<span className="case-panel-title"><AppIcon name="workbench" size={16} />案件队列</span>} extra={<Button size="small" onClick={() => void load(true)}>刷新</Button>}>
+      <div className="case-toolbar">
+        <Segmented size="small" value={scope} options={[{ label: `待我处理 ${summary.mine}`, value: 'mine' }, { label: `全部案件 ${summary.total}`, value: 'all' }]} onChange={value => setScope(value as 'mine' | 'all')} />
+        <span className="case-toolbar-note">按超时、处理状态和最近活动排序</span>
+      </div>
+      {error && <p className="wb-error">{error}</p>}
+      {loading ? <Skeleton active paragraph={{ rows: 5 }} /> : cases.length ? <div className="case-table-wrap">
+        <table className="case-table">
+          <thead><tr><th>案件 / SKU</th><th>当前阶段</th><th>下一步</th><th>关键指标</th><th>证据</th><th>时效</th><th /></tr></thead>
+          <tbody>
+            {cases.map(item => <tr key={item.id} onClick={() => void openCase(item.id)} tabIndex={0} onKeyDown={event => { if (event.key === 'Enter') void openCase(item.id) }}>
+              <td><div className="case-name"><strong>{item.title}</strong><small>{item.id} · {item.channel || '未指定渠道'} · {item.kind}</small></div></td>
+              <td><Tag color={stageTone(item)}>{item.stage}</Tag>{item.overdue && <Tag color="red">超时</Tag>}</td>
+              <td><strong>{item.next_action}</strong><small>{item.next_role_label} · {item.pending_approval_count} 个待审批</small></td>
+              <td><div className="case-inline-metrics"><span>毛利 <b>{pct(item.key_metrics.gross_margin_rate)}</b></span><span>风险 <b>{item.key_metrics.risk_total ?? '—'}</b></span><span>准备度 <b>{item.key_metrics.readiness_score ?? '—'}</b></span></div></td>
+              <td>{item.evidence_count} 条<small>{item.artifact_count} 个产物</small></td>
+              <td><span>{item.age_hours}h</span><small>SLA {item.sla_hours}h</small></td>
+              <td><Button size="small" type={item.my_action ? 'primary' : 'default'}>打开案件</Button></td>
+            </tr>)}
+          </tbody>
+        </table>
+      </div> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={scope === 'mine' ? '这个角色暂时没有待处理的案件' : '还没有业务案件。去 AI 助理发起一个任务，或生成样例案件。'} />}
+    </Card>
+
+    <Drawer open={Boolean(selectedId)} onClose={closeDetail} width={760} title="案件详情" className="case-detail-drawer">
+      {detailLoading || !detail ? <Skeleton active paragraph={{ rows: 8 }} /> : <>
+        <div className="case-detail-head">
+          <div><span className="case-eyebrow">CASE · {detail.id}</span><h2>{detail.title}</h2><p>{detail.summary || '暂无 AI 摘要'}</p></div>
+          <div className="case-detail-tags"><Tag color={stageTone(detail)}>{detail.stage}</Tag>{detail.overdue && <Tag color="red">超时</Tag>}</div>
+        </div>
+        <div className="case-detail-facts">
+          <div><small>当前下一步</small><strong>{detail.next_action}</strong><span>{detail.next_role_label}负责</span></div>
+          <div><small>截止时间 / SLA</small><strong>{new Date(detail.due_at).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })}</strong><span>已等待 {detail.age_hours}h · SLA {detail.sla_hours}h</span></div>
+          <div><small>关键业务指标</small><strong>毛利 {pct(detail.key_metrics.gross_margin_rate)} · 风险 {detail.key_metrics.risk_total ?? '—'}</strong><span>准备度 {detail.key_metrics.readiness_score ?? '—'} · 证据 {detail.evidence_count} 条</span></div>
+        </div>
+
+        <div className="case-stage-strip">
+          {STEPS.map((label, index) => <div key={label} className={`case-stage-step ${index < stageIndex(detail.stage_key) ? 'done' : ''} ${index === stageIndex(detail.stage_key) && detail.status === 'open' ? 'current' : ''}`}><span>{index < stageIndex(detail.stage_key) ? '✓' : index + 1}</span><b>{label}</b></div>)}
+        </div>
+
+        <Card size="small" className="case-next-card" title={<span><AppIcon name="assistant" size={15} /> 下一步 · {detail.next_action}</span>}>
+          <div className="case-action-row">
+            <p>当前责任角色：<b>{detail.next_role_label}</b>。{detail.my_action ? '这是你应该处理的案件。' : '你可以查看案件记录，但不能代替该角色执行操作。'}</p>
+            <Button type="primary" loading={actionBusy} disabled={!detail.my_action && detail.action_type !== 'open_workflow'} onClick={() => void runAction()}>{detail.my_action ? detail.next_action : '查看工作流'}</Button>
+          </div>
+        </Card>
+
+        <div className="case-detail-grid">
+          <Card size="small" title="审批记录"><span className="case-count">{detail.approvals.length}</span>
+            {detail.approvals.length ? detail.approvals.slice(0, 6).map(item => <div className="case-list-row" key={item.id}><span><b>{item.title}</b><small>{item.requested_by} 发起</small></span><Tag color={item.status === 'approved' ? 'green' : item.status === 'rejected' ? 'red' : 'orange'}>{item.status === 'pending' ? '待审批' : item.status === 'approved' ? '已批准' : '已驳回'}</Tag></div>) : <p className="wb-note">还没有审批记录。</p>}
+          </Card>
+          <Card size="small" title="交接记录"><span className="case-count">{detail.handoffs.length}</span>
+            {detail.handoffs.length ? detail.handoffs.map(item => <div className="case-list-row" key={item.id}><span><b>{item.to_role === 'listing' ? '上新交接' : item.to_role}</b><small>{item.status} · {item.assignee || '未分配'}</small></span><Tag color={item.status === 'completed' ? 'green' : 'purple'}>{item.status}</Tag></div>) : <p className="wb-note">还没有交接待办。</p>}
+          </Card>
+        </div>
+
+        <Card size="small" title="证据与产物"><span className="case-count">{detail.evidence_count} 证据 / {detail.artifact_count} 产物</span>
+          {detail.evidence.length ? detail.evidence.slice(0, 8).map(item => <div className="case-evidence-row" key={item.id}><AppIcon name="clip" size={14} /><span><b>{item.snippet || item.source_id || item.source_type}</b><small>{item.source_type} · {item.location || '来源已记录'}</small></span></div>) : <p className="wb-note">还没有证据条目。</p>}
+        </Card>
+
+        <Card size="small" title="关联工作流">
+          <div className="case-workflows">{detail.workflows.map(item => <Button size="small" key={item.id} onClick={() => { closeDetail(); void onOpenWorkflow(item.id) }}>{item.type === 'selection' ? '选品报告' : item.type === 'listing' ? '上新方案' : item.type === 'post_launch_review' ? '上线复盘' : item.title}<small>{item.status}</small></Button>)}</div>
+        </Card>
+
+        <Card size="small" title="活动时间线">
+          <div className="case-timeline">{detail.timeline.slice(0, 16).map((item, index) => <div className="case-timeline-row" key={`${item.at}-${index}`}><span className="case-timeline-dot" /><div><b>{item.title}</b><small>{item.by || '系统'} · {new Date(item.at).toLocaleString('zh-CN', { hour12: false })}</small></div></div>)}</div>
+        </Card>
+      </>}
+    </Drawer>
+  </div>
+}

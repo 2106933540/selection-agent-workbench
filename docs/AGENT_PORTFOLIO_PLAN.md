@@ -79,7 +79,7 @@
 - 选品 Agent：手写 ReAct 循环、6 个确定性 Skill（资料解析、信息提取、财务、风险、知识检索、报告）、SSE trace、会话持久化与重放。
 - 路由与聊天：Retrieval/Tool/Hybrid/Chitchat 四路由，聊天编排与 thread 记忆，改参数重算。
 - 运营工作区：材料、任务、客服样本、运行记录 API；统一对话前端已有工作区面板。
-- 工程基础：FastAPI、Pydantic、SQLite、Mock/DeepSeek 双客户端、报告 MD/PDF、199 个后端测试。
+- 工程基础：FastAPI、Pydantic、SQLite、Mock/DeepSeek 双客户端、报告 MD/PDF、202 个后端测试。
 - 前端基础：React/Vite/AntD、历史会话、材料/任务/客服/运行记录、浏览器端 CSV 脱敏。
 
 ### 2.2 最值得补齐的短板

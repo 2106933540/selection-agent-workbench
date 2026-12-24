@@ -196,11 +196,20 @@ OTEL_EXPORTER_OTLP_ENDPOINT=
 - **任务中心**：列表增加服务端 `page/page_size/total/has_more/summary`，支持服务端状态筛选和搜索；取消/补充输入继续走状态机与审计。
 - **通知中心与可访问性**：顶栏通知聚合待审批、催办、AI 任务待处理和新交接；移动端保留侧栏抽屉；修复嵌入 AI 首页的嵌套 main，增加 skip link、aria-label 和 nav aria-current。
 
+## 8. Case 工作台：从功能入口到团队业务主线
+
+- 登录后默认进入“我的工作”，不再默认进入 AI 助理 hello 页；AI 助理保留为显式入口。
+- 新增只读 Case 聚合：`case_service.py` 以选品、listing、review、market workflow、approvals、handoffs、artifacts、evidence 和 AssistantTask 为事实源，组合出 SKU × 渠道案件。
+- 角色队列：运营确认、主决策审批、上新接手/生成方案等按 `next_role` 聚合；显示阶段、下一步、SLA、超时、关键指标和证据数。
+- Case 详情抽屉：顶部给出当前下一步与责任角色，附阶段进度、审批记录、交接记录、证据/产物、关联工作流和活动时间线；运营可在抽屉确认选品，上新可接手并沿用选品会话上下文进入上新页。
+- 样例数据：`python -m app.case_seed` 幂等生成 5 个 SKU Case 和对应 selection session，覆盖运营/主决策/上新不同队列；不调外部模型、不自动审批或发布。
+- Case 是业务读模型，不新建第二套 workflow/approval 状态机；真实状态仍由既有 workflow store 和审批接口推进。
+
 ## 验证
 
 ```text
-backend pytest：199 passed
-browser Playwright：16 passed
+backend pytest：202 passed
+browser Playwright：17 passed
 frontend tsc -b：通过
 frontend vite build：通过
 Alembic upgrade head：通过

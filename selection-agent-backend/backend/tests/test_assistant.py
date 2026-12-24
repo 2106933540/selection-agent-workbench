@@ -226,9 +226,11 @@ def test_assistant_market_voice_and_review_runners():
 
     for task in (listing, market, review):
         approvals = client.get("/api/workflows/approvals?status=pending").json()["approvals"]
-        approval = next(item for item in approvals if item["workflow_id"] == task["workflow_id"])
-        decided = client.post(f"/api/workflows/approvals/{approval['id']}/decision", json={"decision": "approved", "comment": "通过", "decided_by": "测试"})
-        assert decided.status_code == 200
+        pending = [item for item in approvals if item["workflow_id"] == task["workflow_id"]]
+        assert pending
+        for approval in pending:
+            decided = client.post(f"/api/workflows/approvals/{approval['id']}/decision", json={"decision": "approved", "comment": "通过", "decided_by": "测试"})
+            assert decided.status_code == 200
         rows = client.get("/api/assistant/tasks?limit=50").json()["tasks"]
         current = next(item for item in rows if item["id"] == task["id"])
         assert current["status"] == "completed"

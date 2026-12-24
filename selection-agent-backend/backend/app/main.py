@@ -22,6 +22,7 @@ from app import escalation, industry, platform_db
 from app.auth import get_current_user, organization_ids, require_permission, validate_auth_settings
 from app.assistant import router as assistant_router
 from app.auth_router import router as auth_router
+from app.cases_router import router as cases_router
 from app.agents_router import router as agents_router
 from app.audit_router import router as audit_router
 from app.automation_router import router as automation_router
@@ -98,6 +99,7 @@ app.add_middleware(
 )
 
 app.include_router(auth_router)
+app.include_router(cases_router)
 app.include_router(assistant_router)
 app.include_router(agents_router)
 app.include_router(audit_router)

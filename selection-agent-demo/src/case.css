@@ -1,0 +1,74 @@
+/* Case-centric team workbench */
+.wb-case-page { display: flex; flex-direction: column; gap: 14px; }
+.case-page-head { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 4px 2px 6px; }
+.case-role-context { margin: 0; color: #6c8099; font-size: 12px; }
+.case-role-context b { color: #29486c; font-weight: 700; }
+.case-eyebrow { color: #7f91aa; font-size: 10px; font-weight: 700; letter-spacing: 1.4px; }
+.case-page-head h1 { margin: 4px 0 4px; color: #152d49; font-size: 24px; letter-spacing: -.6px; }
+.case-page-head p { margin: 0; color: #76879c; font-size: 12px; }
+.case-summary-strip { display: flex; gap: 8px; flex: none; }
+.case-summary-strip > div { min-width: 88px; padding: 10px 12px; border: 1px solid #e3ebf5; border-radius: 10px; background: #fff; }
+.case-summary-strip small { display: block; color: #8291a5; font-size: 10px; }
+.case-summary-strip strong { display: block; margin-top: 3px; color: #1c3554; font-size: 20px; line-height: 1; }
+.case-summary-strip .primary strong { color: #3568da; }
+.case-summary-strip .warning strong { color: #c06a20; }
+.case-panel-title { display: inline-flex; align-items: center; gap: 7px; }
+.case-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.case-toolbar-note { color: #8c9aad; font-size: 10px; }
+.case-table-wrap { overflow-x: auto; border: 1px solid #e8eef6; border-radius: 10px; }
+.case-table { width: 100%; min-width: 960px; border-collapse: collapse; font-size: 12px; }
+.case-table th { padding: 9px 11px; background: #f8fbff; color: #7b8ba1; font-size: 10px; font-weight: 600; text-align: left; white-space: nowrap; }
+.case-table td { padding: 12px 11px; border-top: 1px solid #edf2f8; vertical-align: middle; }
+.case-table tbody tr { cursor: pointer; transition: background .15s ease; }
+.case-table tbody tr:hover { background: #f5f9ff; }
+.case-name { display: flex; flex-direction: column; gap: 3px; min-width: 180px; }
+.case-name strong { color: #183553; font-weight: 650; }
+.case-name small, .case-table td > small { display: block; margin-top: 3px; color: #8b9aae; font-size: 10px; }
+.case-table td > strong { display: block; color: #183553; font-weight: 600; }
+.case-inline-metrics { display: flex; flex-wrap: wrap; gap: 8px; color: #7d8da1; font-size: 10px; white-space: nowrap; }
+.case-inline-metrics b { color: #213c5d; font-size: 11px; }
+.case-table td > span { color: #5f728c; font-size: 11px; }
+.case-detail-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.case-detail-head h2 { margin: 4px 0 6px; color: #152d49; font-size: 20px; }
+.case-detail-head p { margin: 0; color: #65788f; font-size: 12px; line-height: 1.65; }
+.case-detail-tags { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+.case-detail-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 16px 0; }
+.case-detail-facts > div { padding: 10px 12px; border: 1px solid #e6eef8; border-radius: 10px; background: #f8fbff; }
+.case-detail-facts small { display: block; color: #8b9aae; font-size: 10px; }
+.case-detail-facts strong { display: block; margin-top: 4px; color: #1c3554; font-size: 12px; }
+.case-detail-facts span { display: block; margin-top: 3px; color: #8998aa; font-size: 10px; }
+.case-stage-strip { display: flex; gap: 4px; margin: 16px 0; padding: 10px 12px; border: 1px solid #e6eef8; border-radius: 10px; background: #fff; }
+.case-stage-step { display: flex; align-items: center; gap: 5px; flex: 1; color: #a0adbd; font-size: 10px; white-space: nowrap; }
+.case-stage-step span { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #eef3fa; font-size: 9px; }
+.case-stage-step.done, .case-stage-step.current { color: #2e5fbe; }
+.case-stage-step.done span, .case-stage-step.current span { background: #3d6ee4; color: #fff; }
+.case-stage-step.current { font-weight: 700; }
+.case-next-card { margin: 12px 0; border-color: #cbdcfb !important; background: #f7faff; }
+.case-action-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.case-action-row p { margin: 0; color: #5e718b; font-size: 12px; line-height: 1.6; }
+.case-detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 12px 0; }
+.case-count { color: #8898ab; font-size: 10px; font-weight: 400; margin-left: 6px; }
+.case-list-row, .case-evidence-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid #edf2f8; }
+.case-list-row:last-child, .case-evidence-row:last-child { border-bottom: 0; }
+.case-list-row > span, .case-evidence-row > span { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.case-list-row b, .case-evidence-row b { color: #28425f; font-size: 11px; font-weight: 600; }
+.case-list-row small, .case-evidence-row small { color: #8c9bae; font-size: 10px; }
+.case-evidence-row { justify-content: flex-start; align-items: flex-start; }
+.case-evidence-row > svg { flex: none; margin-top: 1px; color: #6e8bc4; }
+.case-workflows { display: flex; flex-wrap: wrap; gap: 6px; }
+.case-workflows .ant-btn { height: auto; padding: 6px 9px; text-align: left; }
+.case-workflows small { display: block; color: #91a0b3; font-size: 9px; }
+.case-timeline-row { display: flex; gap: 8px; padding: 7px 0; }
+.case-timeline-dot { flex: none; width: 6px; height: 6px; margin-top: 5px; border-radius: 50%; background: #6e9cff; }
+.case-timeline-row > div { display: flex; flex-direction: column; gap: 2px; }
+.case-timeline-row b { color: #29435f; font-size: 11px; font-weight: 600; }
+.case-timeline-row small { color: #8b9aae; font-size: 10px; }
+@media (max-width: 900px) {
+  .case-page-head { align-items: flex-start; flex-direction: column; }
+  .case-summary-strip { width: 100%; display: grid; grid-template-columns: repeat(4, 1fr); }
+  .case-detail-facts { grid-template-columns: 1fr; }
+  .case-detail-grid { grid-template-columns: 1fr; }
+  .case-action-row { align-items: flex-start; flex-direction: column; }
+  .case-stage-strip { overflow-x: auto; }
+  .case-stage-step { min-width: 90px; }
+}

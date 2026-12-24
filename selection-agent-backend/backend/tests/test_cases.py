@@ -1,0 +1,86 @@
+"""Case-centric workbench: workflow aggregation, role queue and next action."""
+
+from __future__ import annotations
+
+from fastapi.testclient import TestClient
+
+from app import case_service
+from app.main import app
+from app.workflows import store
+
+client = TestClient(app)
+
+
+def _user(role: str) -> dict:
+    return {"role": role, "role_label": role, "scope": {"org": "demo"}, "permissions": []}
+
+
+def _seed_selection() -> str:
+    store.create_workflow(
+        "selection_case_demo", "selection", "选品分析 · SKU-A", status="pending_approval", sku="SKU-A", channel="淘宝",
+        context={"session_id": "sess_case_demo", "operator_confirmed": False, "pack_id": "apparel"},
+        result={"final_answer": "建议主推 SKU-A", "metrics": {"sku_count": 2, "recommend_count": 1, "risk_total": 2, "gross_margin_rate": 0.34}},
+        created_by="运营-小张", owner_role="operator",
+    )
+    store.add_step("selection_case_demo", "Selection Analyst", "completed", summary="生成选品报告")
+    store.add_event("selection_case_demo", "operator_confirmed", "operator", {"source": "case-test"})
+    return "selection_case_demo"
+
+
+def test_case_workbench_role_queue_and_detail():
+    case_id = _seed_selection()
+    operator = case_service.list_cases(_user("operator"), scope="mine")
+    case = next(item for item in operator["cases"] if item["id"] == case_id)
+    assert case["next_role"] == "operator" and case["stage_key"] == "operator_confirm"
+    assert case["next_action"] == "确认选品结论" and case["my_action"] is True
+    assert case["selection_workflow_id"] == case_id
+    assert case["summary"] == "建议主推 SKU-A"
+
+    store.confirm_selection(case_id, "运营-小张")
+    approval_id = store.create_approval(case_id, "审批选品结论")
+    manager = case_service.list_cases(_user("manager"), scope="mine")
+    current = next(item for item in manager["cases"] if item["id"] == case_id)
+    assert current["next_role"] == "manager" and current["stage_key"] == "manager_selection"
+    assert current["pending_approval_count"] == 1 and current["my_action"] is True
+
+    store.decide_approval(approval_id, "approved", decided_by="王总")
+    handoff = store.create_handoff_for_selection(case_id, actor="王总")
+    listing_queue = case_service.list_cases(_user("listing"), scope="mine")
+    handoff_case = next(item for item in listing_queue["cases"] if item["id"] == case_id)
+    assert handoff_case["next_role"] == "listing" and handoff_case["stage_key"] == "listing_handoff"
+    assert handoff_case["action_type"] == "accept_handoff"
+    assert handoff_case["handoff_id"] == handoff["id"]
+
+    store.accept_handoff(handoff["id"], "上新-小李", "listing")
+    store.create_workflow(
+        "listing_case_demo", "listing", "上新方案 · SKU-A", status="pending_approval", sku="SKU-A", channel="淘宝",
+        context={"handoff_id": handoff["id"]}, result={"plan": {"readiness_score": 88, "risk_level": "medium"}},
+        created_by="上新-小李", owner_role="listing",
+    )
+    store.complete_handoff(handoff["id"], "listing_case_demo")
+    manager_case = next(item for item in case_service.list_cases(_user("manager"), scope="mine")["cases"] if item["id"] == case_id)
+    assert manager_case["next_role"] == "manager" and manager_case["stage_key"] == "manager_listing"
+
+    store.create_workflow(
+        "review_case_demo", "post_launch_review", "上线复盘 · SKU-A", status="pending_approval", sku="SKU-A",
+        result={"source_listing_workflow_id": "listing_case_demo", "agent_summary": "复盘摘要"},
+        created_by="Review Analyst", owner_role="manager",
+    )
+    detail = case_service.get_case(case_id, _user("manager"))
+    assert detail and detail["stage_key"] == "manager_review"
+    assert detail["listing_workflow_id"] == "listing_case_demo"
+    assert detail["review_workflow_id"] == "review_case_demo"
+    assert len(detail["workflows"]) == 3
+    assert detail["approvals"] and detail["timeline"]
+
+
+def test_case_api_exposes_role_aware_queue_and_detail():
+    _seed_selection()
+    response = client.get("/api/cases?scope=all")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["cases"] and payload["summary"]["total"] >= 1
+    case_id = next(item["id"] for item in payload["cases"] if item["id"] == "selection_case_demo")
+    detail = client.get(f"/api/cases/{case_id}")
+    assert detail.status_code == 200
+    assert detail.json()["id"] == case_id and detail.json()["title"]

@@ -62,17 +62,16 @@ def test_login_exposes_demo_accounts_and_role_selection(page: Page) -> None:
     expect(page.get_by_label("账号")).to_have_value("operator")
     expect(page.get_by_label("身份")).to_have_value("operator")
     page.locator(".login-primary").click()
-    expect(page.get_by_role("heading", name=re.compile("Hello"))).to_be_visible(timeout=20_000)
+    expect(page.get_by_role("heading", name="我的工作")).to_be_visible(timeout=20_000)
 
 
-def test_operator_lands_on_ai_assistant_home(page: Page) -> None:
+def test_operator_lands_on_workbench_queue(page: Page) -> None:
     sign_in(page, "运营-小张")
-    expect(page.get_by_role("heading", name=re.compile("Hello"))).to_be_visible(timeout=20_000)
+    expect(page.get_by_role("heading", name="我的工作")).to_be_visible(timeout=20_000)
     expect(page.get_by_role("button", name=re.compile("AI 助理"))).to_be_visible()
-    expect(page.get_by_role("button", name=re.compile("管理总览"))).to_have_count(0)
-    expect(page.locator(".asst-shell.asst-embedded")).to_be_visible()
     expect(page.locator(".wb-sidebar")).to_have_count(1)
     expect(page.locator(".asst-sidebar")).to_have_count(0)
+    expect(page.locator(".case-panel")).to_be_visible()
 
 
 def test_copilot_history_restores_from_server_threads(page: Page) -> None:
@@ -351,6 +350,8 @@ def test_ai_assistant_asks_for_missing_inputs(page: Page) -> None:
 
     page.route("**/api/assistant/tasks**", fulfill)
     sign_in(page, "运营-小张")
+    page.get_by_role("button", name=re.compile("AI 助理")).click()
+    expect(page.get_by_role("heading", name=re.compile("Hello"))).to_be_visible(timeout=20_000)
     page.locator(".asst-composer-input").fill("把 SKU-A 做成淘宝上新方案")
     page.locator(".asst-send-button").click()
     expect(page.locator(".asst-plan-error")).to_contain_text("请补充：目标 SKU", timeout=20_000)
@@ -383,11 +384,14 @@ def test_ai_task_center_uses_server_pagination(page: Page) -> None:
 def test_notification_center_opens_from_unified_topbar(page: Page) -> None:
     sign_in(page, "主决策-王总")
     page.locator(".wb-notification-button").click()
-    expect(page.get_by_text("通知中心", exact=True)).to_be_visible(timeout=20_000)
+    expect(page.locator(".ant-drawer-content")).to_contain_text("通知中心", timeout=20_000)
+    expect(page.locator(".ant-drawer-content")).to_contain_text("待审批", timeout=20_000)
 
 
 def test_mobile_ai_home_uses_shared_shell_and_accessible_controls(page: Page) -> None:
     sign_in(page, "运营-小张")
+    page.get_by_role("button", name=re.compile("AI 助理")).click()
+    expect(page.get_by_role("heading", name=re.compile("Hello"))).to_be_visible(timeout=20_000)
     page.set_viewport_size({"width": 390, "height": 844})
     expect(page.get_by_role("heading", name=re.compile("Hello"))).to_be_visible(timeout=20_000)
     expect(page.locator("main")).to_have_count(1)
@@ -395,3 +399,47 @@ def test_mobile_ai_home_uses_shared_shell_and_accessible_controls(page: Page) ->
     expect(page.get_by_role("button", name="发送任务")).to_be_visible()
     page.get_by_role("button", name="打开导航菜单").click()
     expect(page.locator(".wb-sidebar.open")).to_be_visible()
+
+def _case_summary(case_id: str = "selection_case_1") -> dict:
+    return {
+        "id": case_id, "kind": "selection", "title": "SKU-A · 轻薄短款羽绒服", "sku": "SKU-A",
+        "product_name": "轻薄短款羽绒服", "channel": "淘宝", "stage": "待运营确认", "stage_key": "operator_confirm",
+        "next_role": "operator", "next_role_label": "运营", "next_action": "确认选品结论", "action_type": "confirm_selection",
+        "status": "open", "summary": "建议主推 SKU-A：毛利空间和渠道匹配度较好。", "risk_level": "warning",
+        "created_by": "运营-小张", "created_at": "2026-12-24T16:00:00+00:00", "updated_at": "2026-12-24T16:30:00+00:00",
+        "age_hours": 1.5, "due_at": "2026-12-25T04:30:00+00:00", "sla_hours": 12, "overdue": False,
+        "evidence_count": 2, "artifact_count": 1, "pending_approval_count": 0,
+        "selection_workflow_id": case_id, "selection_session_id": "sess_case_1", "handoff_id": None,
+        "listing_workflow_id": None, "review_workflow_id": None, "market_workflow_id": None, "workflow_ids": [case_id],
+        "key_metrics": {"gross_margin_rate": 0.34, "risk_total": 2, "recommend_count": 1, "sku_count": 2},
+        "tasks": [], "my_action": True,
+    }
+
+
+def test_case_workbench_role_queue_detail_and_confirm_action(page: Page) -> None:
+    case = _case_summary()
+    detail = {**case, "handoff": None, "handoffs": [], "approvals": [], "timeline": [{"at": "2026-12-24T16:00:00+00:00", "kind": "workflow", "title": "创建 选品分析 · SKU-A", "by": "运营-小张"}],
+              "evidence": [{"id": "ev1", "source_type": "price_table", "source_id": "SKU-A-price", "snippet": "SKU-A 成本与售价测算：目标毛利率 34%", "location": "选品测算"}],
+              "workflows": [{"id": case["id"], "type": "selection", "title": "选品分析 · SKU-A", "status": "pending_approval", "current_step": "", "sku": "SKU-A", "created_at": "2026-12-24T16:00:00+00:00", "updated_at": "2026-12-24T16:30:00+00:00"}]}
+    confirm_urls = []
+
+    def list_cases(route):
+        if "scope=mine" in route.request.url:
+            route.fulfill(status=200, content_type="application/json", body=json.dumps({"cases": [case], "summary": {"mine": 1, "overdue": 0, "open": 1, "completed": 0, "total": 1}, "role": "operator", "scope": "mine"}, ensure_ascii=False))
+        else:
+            route.fulfill(status=200, content_type="application/json", body=json.dumps({"cases": [case], "summary": {"mine": 1, "overdue": 0, "open": 1, "completed": 0, "total": 1}, "role": "operator", "scope": "all"}, ensure_ascii=False))
+
+    page.route("**/api/cases?scope=*", list_cases)
+    page.route("**/api/cases/selection_case_1", lambda route: route.fulfill(status=200, content_type="application/json", body=json.dumps(detail, ensure_ascii=False)))
+    page.route("**/api/workflows/selection/sess_case_1/confirm", lambda route: (confirm_urls.append(route.request.url), route.fulfill(status=200, content_type="application/json", body='{"workflow": {}}')))
+    sign_in(page, "运营-小张")
+    expect(page.get_by_role("heading", name="我的工作")).to_be_visible(timeout=20_000)
+    expect(page.locator(".case-table tbody tr")).to_have_count(1)
+    expect(page.get_by_text("SKU-A · 轻薄短款羽绒服", exact=True)).to_be_visible()
+    page.locator(".case-table tbody tr").click()
+    expect(page.locator(".case-detail-drawer")).to_be_visible()
+    expect(page.get_by_text("下一步 · 确认选品结论", exact=True)).to_be_visible()
+    expect(page.get_by_text("SKU-A 成本与售价测算：目标毛利率 34%", exact=True)).to_be_visible()
+    page.get_by_role("button", name="确认选品结论", exact=True).click()
+    expect(page.get_by_text("已确认选品结论，案件进入主决策审批", exact=False)).to_be_visible(timeout=20_000)
+    assert confirm_urls, "确认选品结论应调用现有 workflow 确认接口"
