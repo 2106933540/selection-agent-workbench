@@ -6,9 +6,10 @@ from alembic import context
 from sqlalchemy import engine_from_config, pool
 
 from app.config import settings
-from app.platform_db import Base
+from app.platform_db import Base, ensure_platform_database_directory
 
 config = context.config
+ensure_platform_database_directory()
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 

@@ -224,7 +224,7 @@ def replace_tasks(items: list[dict[str, Any]]) -> dict[str, Any]:
         for index, task in enumerate(items):
             product_id = str(task.get("product_id") or task.get("sku") or DEFAULT_PRODUCT_ID)
             _ensure_product(conn, product_id)
-            task = {**task, "product_id": product_id, "sku": str(task.get("sku") or product_id)}
+            task = {**task, "product_id": product_id, "sku": str(task.get("sku") or product_id), "status": str(task.get("status") or "待处理")}
             conn.execute(
                 """INSERT INTO tasks
                    (id,product_id,sku,title,source,status,source_ids_json,position,org_id,created_at,updated_at)

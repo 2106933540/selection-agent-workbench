@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Iterator
 
 from sqlalchemy import Boolean, DateTime, Float, Index, Integer, String, Text, create_engine
@@ -23,6 +24,16 @@ class Base(DeclarativeBase):
 
 def _now() -> datetime:
     return datetime.now(timezone.utc)
+
+
+def ensure_platform_database_directory(url: str | None = None) -> None:
+    value = url or settings.platform_database_url
+    if value.startswith("sqlite"):
+        from sqlalchemy.engine import make_url
+
+        database = str(make_url(value).database or "")
+        if database and database != ":memory:":
+            Path(database).expanduser().parent.mkdir(parents=True, exist_ok=True)
 
 
 class CopilotThread(Base):
@@ -448,6 +459,7 @@ def get_engine():
         _engine.dispose()
     kwargs: dict = {"future": True, "pool_pre_ping": True}
     if url.startswith("sqlite"):
+        ensure_platform_database_directory(url)
         kwargs["connect_args"] = {"check_same_thread": False, "timeout": 10}
         if ":memory:" in url:
             kwargs["poolclass"] = StaticPool
