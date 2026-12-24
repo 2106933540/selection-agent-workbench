@@ -223,3 +223,18 @@ def test_assistant_market_voice_and_review_runners():
         "context": {"review": {"workflow_id": listing["workflow_id"], "actual_units_sold": 20, "actual_return_rate": 0.2, "actual_rating": 4.1}},
     }).json()["task"]
     assert review["status"] == "waiting_approval" and review["workflow_id"].startswith("review_")
+
+    for task in (listing, market, review):
+        approvals = client.get("/api/workflows/approvals?status=pending").json()["approvals"]
+        approval = next(item for item in approvals if item["workflow_id"] == task["workflow_id"])
+        decided = client.post(f"/api/workflows/approvals/{approval['id']}/decision", json={"decision": "approved", "comment": "通过", "decided_by": "测试"})
+        assert decided.status_code == 200
+        rows = client.get("/api/assistant/tasks?limit=50").json()["tasks"]
+        current = next(item for item in rows if item["id"] == task["id"])
+        assert current["status"] == "completed"
+
+def test_assistant_query_skills_are_completed_after_navigation():
+    for message in ("看看现在有哪些待审批", "看看全局进度和催办"):
+        created = client.post("/api/assistant/tasks", json={"message": message}).json()["task"]
+        assert created["status"] == "completed"
+

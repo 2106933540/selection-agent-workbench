@@ -94,12 +94,18 @@ def _after_approval(approval: dict[str, Any], user: dict[str, Any]) -> None:
     if status != "approved":
         return
     workflow = store.get_workflow(workflow_id)
-    if workflow and workflow.get("type") == "selection":
+    workflow_type = str((workflow or {}).get("type") or "")
+    if workflow_type == "selection":
         try:
             store.create_handoff_for_selection(workflow["id"], actor=str(user.get("name") or user.get("username") or "manager"))
         except (KeyError, ValueError):
-            # 审批动作已完成；交接只在全部审批通过后生成，失败不反向破坏审批结果。
             pass
+        _advance_assistant_tasks(user, [workflow_id], {"waiting_approval"}, "waiting_handoff")
+        return
+    if workflow_type in {"listing", "market_comparison", "post_launch_review"}:
+        # 这三类任务的审批通过就是任务终点，不应错误停在“待上新接手”。
+        _advance_assistant_tasks(user, [workflow_id], {"waiting_approval"}, "completed")
+        return
     _advance_assistant_tasks(user, [workflow_id], {"waiting_approval"}, "waiting_handoff")
 
 

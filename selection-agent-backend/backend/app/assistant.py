@@ -32,7 +32,7 @@ TASK_TRANSITIONS = {
     "routed": {"needs_input", "waiting_confirmation", "waiting_approval", "waiting_handoff", "completed", "failed", "cancelled"},
     "needs_input": {"routed", "waiting_confirmation", "waiting_approval", "waiting_handoff", "failed", "cancelled"},
     "waiting_confirmation": {"waiting_approval", "failed", "cancelled"},
-    "waiting_approval": {"waiting_handoff", "failed", "cancelled"},
+    "waiting_approval": {"waiting_handoff", "completed", "failed", "cancelled"},
     "waiting_handoff": {"completed", "failed", "cancelled"},
     "completed": set(),
     "failed": set(),
@@ -402,7 +402,7 @@ def create_assistant_task(payload: AssistantTaskCreate, user: dict[str, Any] = D
     plan = _plan_payload(text, payload.skill_id, user, context)
     if not plan["available"]:
         raise HTTPException(status_code=403, detail=plan["message"])
-    status = "needs_input" if plan["missing_inputs"] else "routed"
+    status = "needs_input" if plan["missing_inputs"] else ("routed" if plan["skill_id"] in RUNNABLE_SKILLS else "completed")
     org = str((user.get("scope") or {}).get("org") or "demo")
     task = AssistantTask(
         id=f"task_{uuid.uuid4().hex[:12]}",
@@ -456,7 +456,7 @@ def continue_assistant_task(task_id: str, payload: AssistantTaskContinue, user: 
     plan = _plan_payload(goal, requested, user, context)
     if not plan["available"]:
         raise HTTPException(status_code=403, detail=plan["message"])
-    status = "needs_input" if plan["missing_inputs"] else "routed"
+    status = "needs_input" if plan["missing_inputs"] else ("routed" if plan["skill_id"] in RUNNABLE_SKILLS else "completed")
     with session_scope() as db:
         task = db.query(AssistantTask).filter(
             AssistantTask.id == task_id, AssistantTask.org_id == org, AssistantTask.user_id == user_id,
