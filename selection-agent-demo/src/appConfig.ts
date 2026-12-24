@@ -2,7 +2,7 @@ import type { AuthUser } from './authApi'
 import type { IconName } from './icons'
 
 export type Domain = 'selection' | 'listing' | 'voice' | 'general'
-export type Page = Domain | 'home' | 'management' | 'workspace' | 'market' | 'approvals' | 'review' | 'audit' | 'more'
+export type Page = Domain | 'home' | 'management' | 'workspace' | 'market' | 'approvals' | 'review' | 'audit' | 'agents' | 'competitor' | 'automation' | 'more'
 export type Tab = 'chat' | 'result' | 'evidence' | 'collab' | 'run'
 export type RoleCard = { name: string; role: string; stage: string; color?: string; desc: string; tools?: string }
 
@@ -22,14 +22,23 @@ export const roleNavigation: Record<AuthUser['role'], { primary: NavModule[]; se
       { id: 'selection', label: '选品分析', icon: 'selection', hint: '资料 → 结论 → 转交' },
       { id: 'workspace', label: '我的任务', icon: 'tasks' },
     ],
-    secondary: [{ id: 'more', label: '更多', icon: 'more' }],
+    secondary: [
+      { id: 'voice', label: '客服归因', icon: 'voice' },
+      { id: 'general', label: '运营问答', icon: 'chat' },
+      { id: 'agents', label: 'Agent 中心', icon: 'chat' },
+      { id: 'more', label: '更多', icon: 'more' },
+    ],
   },
   listing: {
     primary: [
       { id: 'home', label: '工作台', icon: 'workbench', hint: '待接手的上新任务' },
       { id: 'workspace', label: '我的任务', icon: 'tasks' },
     ],
-    secondary: [{ id: 'more', label: '更多', icon: 'more' }],
+    secondary: [
+      { id: 'voice', label: '客服归因', icon: 'voice' },
+      { id: 'agents', label: 'Agent 中心', icon: 'chat' },
+      { id: 'more', label: '更多', icon: 'more' },
+    ],
   },
   manager: {
     primary: [
@@ -38,6 +47,9 @@ export const roleNavigation: Record<AuthUser['role'], { primary: NavModule[]; se
     ],
     secondary: [
       { id: 'review', label: '上线复盘', icon: 'review' },
+      { id: 'competitor', label: '竞品监控', icon: 'market' },
+      { id: 'automation', label: '自动化任务', icon: 'tasks' },
+      { id: 'agents', label: 'Agent 中心', icon: 'chat' },
       { id: 'audit', label: '审计日志', icon: 'approvals' },
       { id: 'more', label: '更多', icon: 'more' },
     ],
@@ -45,6 +57,9 @@ export const roleNavigation: Record<AuthUser['role'], { primary: NavModule[]; se
   admin: {
     primary: [{ id: 'management', label: '管理总览', icon: 'management' }],
     secondary: [
+      { id: 'competitor', label: '竞品监控', icon: 'market' },
+      { id: 'automation', label: '自动化任务', icon: 'tasks' },
+      { id: 'agents', label: 'Agent 中心', icon: 'chat' },
       { id: 'audit', label: '审计日志', icon: 'approvals' },
       { id: 'more', label: '更多', icon: 'more' },
     ],
@@ -69,6 +84,9 @@ export const pageLabels: Record<Page, string> = {
   approvals: '审批队列',
   review: '上线复盘',
   audit: '审计日志',
+  agents: 'Agent 中心',
+  competitor: '竞品监控',
+  automation: '自动化任务',
   more: '更多',
 }
 export const pageDescriptions: Record<Page, string> = {
@@ -83,6 +101,9 @@ export const pageDescriptions: Record<Page, string> = {
   approvals: '人工审批 / 审批 diff / 工作流回放',
   review: '基线 vs 实际 / 复盘发现 / 规则建议',
   audit: '登录、Copilot、审批、确认、交接和 SLA 的动作追溯',
+  agents: '五个单 Agent 的统一入口、状态与最近运行',
+  competitor: '竞品价格带、评分/评价变化和历史快照',
+  automation: '定时选品、审批、交接资料与竞品检查',
   more: '路线图与实验能力',
 }
 export const pageIcons: Record<Page, IconName> = {
@@ -97,6 +118,9 @@ export const pageIcons: Record<Page, IconName> = {
   approvals: 'approvals',
   review: 'review',
   audit: 'approvals',
+  agents: 'chat',
+  competitor: 'market',
+  automation: 'tasks',
   more: 'more',
 }
 export const ROLE_CARDS: Record<'selection' | 'listing', RoleCard[]> = {

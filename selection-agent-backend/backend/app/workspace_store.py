@@ -344,6 +344,29 @@ def replace_competitor_snapshots(items: list[dict[str, Any]]) -> dict[str, Any]:
     return {"count": len(items), "items": items}
 
 
+def append_competitor_snapshots(items: list[dict[str, Any]]) -> dict[str, Any]:
+    """追加一次竞品抓取，保留历史用于价格/评分/评价数变化；相同快照 id 仍幂等覆盖。"""
+    with _connect() as conn:
+        _migrate_legacy(conn)
+        now = _now()
+        for item in items:
+            conn.execute(
+                """INSERT OR REPLACE INTO competitor_snapshots
+                   (id,sku,name,price,rating,reviews_count,source,captured_at,raw_json,org_id)
+                   VALUES (?,?,?,?,?,?,?,?,?,?)""",
+                (
+                    str(item.get("id") or f"competitor_{uuid4()}"),
+                    str(item.get("sku") or ""), str(item.get("name") or ""),
+                    item.get("price") if isinstance(item.get("price"), (int, float)) else None,
+                    item.get("rating") if isinstance(item.get("rating"), (int, float)) else None,
+                    item.get("reviews_count") if isinstance(item.get("reviews_count"), int) else None,
+                    str(item.get("source") or "external"), str(item.get("captured_at") or now),
+                    json.dumps(item, ensure_ascii=False), current_org(),
+                ),
+            )
+    return {"count": len(items), "items": items}
+
+
 def list_competitor_snapshots(limit: int = 100) -> list[dict[str, Any]]:
     with _connect() as conn:
         _migrate_legacy(conn)

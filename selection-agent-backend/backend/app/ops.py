@@ -23,6 +23,7 @@ from app.config import SAMPLE_DIR, settings
 from app.llm import ChatMessage, get_real_llm_client
 from app.usage import usage_summary
 from app.usage_tracker import usage_scope
+from app.workflows import store as workflow_store
 
 router = APIRouter(prefix="/api/ops", tags=["operations-workspace"])
 
@@ -454,7 +455,7 @@ def put_feedback(payload: FeedbackStorePayload, _user: dict = Depends(require_pe
 
 
 @router.post("/voice/analyze")
-def analyze_voice(payload: FeedbackPayload, _user: dict = Depends(require_permission("workspace:read"))) -> dict:
+def analyze_voice(payload: FeedbackPayload, user: dict = Depends(require_permission("workspace:read"))) -> dict:
     selected = [item for item in payload.items if payload.kind == "全部" or item.kind == payload.kind]
     if not selected:
         raise HTTPException(status_code=422, detail="筛选条件下没有可分析的样本")
@@ -477,4 +478,77 @@ def analyze_voice(payload: FeedbackPayload, _user: dict = Depends(require_permis
         matches = [item.model_dump() for item in selected if any(term in item.text for term in terms)]
         themes.append({"name": name, "count": len(matches), "evidence": matches[:3]})
     themes.sort(key=lambda item: item["count"], reverse=True)
-    return {"sample_count": len(selected), "themes": themes, "method": "本地关键词匹配", "synthetic": True, "pack_id": industry.resolve_pack_id(payload.pack_id)}
+    top = [theme for theme in themes if theme["count"] > 0][:3]
+    recommendations = [
+        f"优先核对「{theme['name']}」相关原始反馈（{theme['count']} 条），确认根因后再加入跟进任务。"
+        for theme in top
+    ] or ["当前样本没有命中主题规则，建议补充更具体的评价、退货原因或咨询记录。"]
+
+    summary = ""
+    usage: dict[str, Any] = {}
+    model = "rules"
+    if settings.llm_mode == "deepseek" and settings.deepseek_api_key.strip():
+        evidence_text = "\n".join(
+            f"- {theme['name']}（{theme['count']} 条）：" + "；".join(str(item.get('text', ''))[:120] for item in theme["evidence"])
+            for theme in themes[:6]
+        )
+        prompt = (
+            f"你是客服问题归因 Agent。共分析 {len(selected)} 条样本。\n"
+            f"关键词主题与证据：\n{evidence_text}\n\n"
+            "请用中文写 2-4 句执行摘要：说明最高频主题、最可能根因、需要优先核对或补齐的内容，"
+            "只能引用以上证据，不要编造数字，不要声称已经修改商品或发布。"
+        )
+        try:
+            with usage_scope() as scoped:
+                summary = get_real_llm_client().chat([
+                    ChatMessage("system", "你是电商客服问题归因 Agent，回答简洁、可执行、基于证据。"),
+                    ChatMessage("user", prompt),
+                ], []).content.strip()
+            model = settings.model_name
+            usage = usage_summary(scoped)
+        except Exception:
+            summary = ""
+    if not summary:
+        summary = (
+            f"本次分析 {len(selected)} 条样本，识别 {len(themes)} 个主题；"
+            + ("主要问题集中在：" + "、".join(f"{theme['name']}（{theme['count']} 条）" for theme in top) + "。"
+               if top else "没有命中主题规则，需要补充更具体的样本。")
+        )
+
+    workflow_id = f"voice_{uuid4().hex[:10]}"
+    result = {
+        "agent": "voice",
+        "sample_count": len(selected),
+        "themes": themes,
+        "summary": summary,
+        "recommendations": recommendations,
+        "method": "关键词主题 + LLM 摘要" if model != "rules" else "本地关键词归因",
+        "synthetic": True,
+        "pack_id": industry.resolve_pack_id(payload.pack_id),
+        "model": model,
+        "usage": usage,
+    }
+    workflow_store.create_workflow(
+        workflow_id,
+        "voice_analysis",
+        f"客服归因 · {len(selected)} 条样本",
+        status="completed",
+        context={"pack_id": result["pack_id"], "kind": payload.kind},
+        result=result,
+    )
+    workflow_store.add_step(workflow_id, "VoiceAnalyst", "completed", summary=summary)
+    workflow_store.add_event(workflow_id, "voice_analyzed", "VoiceAnalyst", {"themes": len(themes), "samples": len(selected)})
+    artifact_id = workflow_store.add_artifact(workflow_id, "voice_analysis", result, created_by="VoiceAnalyst")
+    for theme in themes[:6]:
+        for item in theme.get("evidence", [])[:1]:
+            workflow_store.add_evidence(
+                workflow_id,
+                "customer_feedback",
+                source_id=str(item.get("id") or ""),
+                snippet=str(item.get("text") or "")[:500],
+                location=theme.get("name") or "",
+            )
+    workflow_store.add_step(workflow_id, "Artifact", "completed", summary=f"生成产物 {artifact_id}")
+    record_audit("voice.analysis", user=user, resource_type="workflow", resource_id=workflow_id, detail={"samples": len(selected), "themes": len(themes)})
+    result["workflow_id"] = workflow_id
+    return result

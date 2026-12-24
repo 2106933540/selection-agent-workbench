@@ -55,6 +55,10 @@ class Settings(BaseSettings):
     # inline：兼容本地演示；external：由 app.scheduler + app.worker 独立进程运行；off：关闭
     sla_scheduler_mode: str = "inline"
     worker_poll_seconds: float = 2.0
+    competitor_monitor_enabled: bool = True
+    competitor_monitor_interval_minutes: int = 1440
+    automation_enabled: bool = True
+    automation_interval_minutes: int = 1440
 
     # OpenTelemetry：默认关闭；设置 OTEL_ENABLED=1 后输出 OTLP 或控制台 span
     otel_enabled: bool = False

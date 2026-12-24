@@ -1665,3 +1665,21 @@ html[data-theme="blue"] .ant-segmented-item-selected {
 .wb-audit-sub { display: block; margin-top: 2px; color: var(--text-muted); font-size: 10px; }
 .wb-audit-request { display: inline-block; max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; color: var(--text-secondary); font-family: var(--font-mono); font-size: 10px; }
 .wb-audit-detail { max-height: 220px; margin: 0; padding: 10px 12px; overflow: auto; border-radius: 8px; background: var(--input-bg); color: var(--text-secondary); font-family: var(--font-mono); font-size: 11px; line-height: 1.6; }
+
+/* Single-agent hub, competitor monitor and automation */
+.wb-agent-hub-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+.wb-agent-hub-card p { margin: 0 0 10px; color: var(--text-secondary); line-height: 1.65; }
+.wb-agent-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 8px; margin: 10px 0; }
+.wb-agent-metrics > div { padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-subtle); }
+.wb-agent-metrics small { display: block; color: var(--text-muted); font-size: 10px; }
+.wb-agent-metrics b { display: block; margin-top: 3px; color: var(--text-primary); font-size: 13px; }
+.wb-agent-latest { display: flex; flex-direction: column; gap: 2px; padding-top: 10px; border-top: 1px solid var(--border-subtle); }
+.wb-agent-latest small { color: var(--text-muted); font-size: 10px; }
+.wb-agent-latest b { font-size: 12px; color: var(--text-primary); }
+.wb-agent-latest span { color: var(--text-muted); font-size: 10px; }
+.wb-agent-summary { margin: 0 0 10px; white-space: pre-wrap; color: var(--text-primary); line-height: 1.7; }
+.wb-competitor-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+.wb-table-wrap { overflow-x: auto; }
+.wb-mini-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+.wb-mini-table th, .wb-mini-table td { padding: 7px 8px; border-bottom: 1px solid var(--border-subtle); text-align: left; white-space: nowrap; }
+.wb-mini-table th { color: var(--text-muted); font-weight: 500; }

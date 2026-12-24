@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
 
+from app.config import settings
 from app.main import app
 
 client = TestClient(app)
@@ -70,6 +71,27 @@ def test_voice_analyze_filters_by_kind():
     payload = resp.json()
     assert payload["sample_count"] == 1
     assert payload["themes"][0]["name"] == "尺码偏小或信息不清"
+    assert payload["summary"] and payload["workflow_id"].startswith("voice_")
+    workflow = client.get(f"/api/workflows/{payload['workflow_id']}").json()
+    assert workflow["type"] == "voice_analysis" and workflow["artifacts"]
+
+
+def test_voice_analyze_uses_deepseek_summary_when_configured(monkeypatch):
+    monkeypatch.setattr(settings, "llm_mode", "deepseek")
+    monkeypatch.setattr(settings, "deepseek_api_key", "test-key")
+    monkeypatch.setattr(
+        "app.ops.get_real_llm_client",
+        lambda: SimpleNamespace(chat=lambda messages, tools: SimpleNamespace(content="Agent 摘要：尺码问题最集中，建议先补齐尺码表。")),
+    )
+    resp = client.post(
+        "/api/ops/voice/analyze",
+        json={"kind": "全部", "items": [{"id": "f1", "kind": "商品评价", "text": "尺码偏小"}]},
+    )
+    assert resp.status_code == 200
+    payload = resp.json()
+    assert payload["summary"].startswith("Agent 摘要")
+    assert payload["method"] == "关键词主题 + LLM 摘要"
+    assert payload["model"] == settings.model_name
 
 
 def test_agent_chat_reads_selected_sample_and_missing_file_is_404(tmp_path, monkeypatch):

@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import json
+from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
 
 from app.agent.state import AgentState, TraceEvent
+from app.config import settings
 from app.main import app
 
 client = TestClient(app)
@@ -103,6 +105,8 @@ def test_post_launch_review_compares_baseline_and_creates_proposals(tmp_path, mo
     assert resp.status_code == 200
     review = resp.json()
     assert review["sku"] == "SKU-A"
+    assert review["agent_summary"] and "审批" in review["agent_summary"]
+    assert review["model"] == "rules"
     assert review["variance"]["units_variance_rate"] < -0.5
     assert review["variance"]["return_rate_delta"] > 0.05
     codes = {item["code"] for item in review["findings"]}
@@ -112,6 +116,31 @@ def test_post_launch_review_compares_baseline_and_creates_proposals(tmp_path, mo
     assert workflow["type"] == "post_launch_review"
     assert workflow["status"] == "pending_approval"
     assert workflow["approvals"][0]["title"] == "审批上线复盘与规则修正建议"
+
+
+def test_post_launch_review_uses_deepseek_summary_when_configured(tmp_path, monkeypatch):
+    listing = _create_listing(tmp_path, monkeypatch)
+    monkeypatch.setattr(settings, "llm_mode", "deepseek")
+    monkeypatch.setattr(settings, "deepseek_api_key", "test-key")
+    monkeypatch.setattr(
+        "app.workflows.review.get_real_llm_client",
+        lambda: SimpleNamespace(chat=lambda messages, tools: SimpleNamespace(content="Agent 复盘摘要：销量和退货率偏离基线，建议先补齐尺码信息。")),
+    )
+    resp = client.post(
+        "/api/workflows/review",
+        json={
+            "workflow_id": listing["workflow_id"],
+            "actual_units_sold": 80,
+            "actual_return_rate": 0.3,
+            "actual_rating": 4.0,
+            "period_days": 30,
+        },
+    )
+    assert resp.status_code == 200
+    review = resp.json()
+    assert review["agent_summary"].startswith("Agent 复盘摘要")
+    assert review["model"] == settings.model_name
+    assert review["approval_status"] == "pending"
 
 
 def test_selection_session_import_creates_workflow_and_approval(tmp_path, monkeypatch):

@@ -191,15 +191,18 @@ def sync_competitor_snapshots() -> dict[str, Any]:
     payload = _http_json("GET", settings.competitor_feed_url)
     snapshots = []
     for index, item in enumerate(_items(payload)):
+        captured_at = str(item.get("captured_at") or datetime.now(timezone.utc).isoformat())
+        base_id = str(item.get("id") or f"competitor_{index}_{uuid4().hex[:6]}")
         snapshots.append({
-            "id": str(item.get("id") or f"competitor_{index}_{uuid4().hex[:6]}"),
+            # 同一 feed id 的多次抓取必须形成不同历史快照
+            "id": f"{base_id}@{captured_at}",
             "sku": str(item.get("sku") or ""),
             "name": str(item.get("name") or ""),
             "price": item.get("price"),
             "rating": item.get("rating"),
             "reviews_count": item.get("reviews_count"),
             "source": str(item.get("source") or "external"),
-            "captured_at": str(item.get("captured_at") or datetime.now(timezone.utc).isoformat()),
+            "captured_at": captured_at,
         })
-    result = workspace_store.replace_competitor_snapshots(snapshots)
+    result = workspace_store.append_competitor_snapshots(snapshots)
     return {"status": "ok", "count": result["count"], "items": result["items"]}

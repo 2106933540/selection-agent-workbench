@@ -61,6 +61,42 @@ def enqueue_sla_cycle(now: datetime | None = None) -> list[dict[str, Any]]:
     return jobs
 
 
+def enqueue_competitor_cycle(now: datetime | None = None) -> list[dict[str, Any]]:
+    if not settings.competitor_monitor_enabled:
+        return []
+    now = now or _now()
+    interval = max(5, settings.competitor_monitor_interval_minutes)
+    slot = int(now.timestamp() // (interval * 60))
+    orgs = sorted(set(workflow_store.list_organizations()) | set(organization_ids())) or ["demo"]
+    jobs = []
+    for org in orgs:
+        jobs.append(enqueue_job(
+            "competitor_monitor",
+            {"org": org, "slot": slot},
+            org_id=org,
+            dedupe_key=f"competitor:{org}:{slot}",
+        ))
+    return jobs
+
+
+def enqueue_automation_cycle(now: datetime | None = None) -> list[dict[str, Any]]:
+    if not settings.automation_enabled:
+        return []
+    now = now or _now()
+    interval = max(5, settings.automation_interval_minutes)
+    slot = int(now.timestamp() // (interval * 60))
+    orgs = sorted(set(workflow_store.list_organizations()) | set(organization_ids())) or ["demo"]
+    jobs = []
+    for org in orgs:
+        jobs.append(enqueue_job(
+            "automation_cycle",
+            {"org": org, "slot": slot},
+            org_id=org,
+            dedupe_key=f"automation:{org}:{slot}",
+        ))
+    return jobs
+
+
 def run_forever(*, once: bool = False, max_cycles: int | None = None) -> None:
     owner = f"{socket.gethostname()}:{os.getpid()}:{uuid.uuid4().hex[:8]}"
     cycles = 0
@@ -68,6 +104,8 @@ def run_forever(*, once: bool = False, max_cycles: int | None = None) -> None:
         try:
             if acquire_lease("sla_scheduler", owner, ttl_seconds=max(60, settings.escalation_interval_minutes * 60)):
                 enqueue_sla_cycle()
+                enqueue_competitor_cycle()
+                enqueue_automation_cycle()
                 cycles += 1
         except Exception:
             import logging

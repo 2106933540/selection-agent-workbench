@@ -176,11 +176,22 @@ OTEL_EXPORTER_OTLP_ENDPOINT=
 
 当前 App 仍承载业务状态和 API 调用，但页面 JSX 已按领域拆出；下一步可继续把领域状态/请求迁到自定义 hook。
 
+## 6. 五个单 Agent 与 Agent 中心
+
+- **客服问题归因**：关键词主题 + 原始证据 + 可选 DeepSeek 摘要；生成 `voice_analysis` 工作流、步骤、事件和证据，前端客服页直接展示 Agent 摘要并支持加入任务。
+- **上线复盘**：在上新基线、实际销量/退货/评分和规则建议之上增加 Agent 复盘摘要，规则建议继续进入人工审批。
+- **竞品监控**：`integrations` 从覆盖式同步改为历史快照追加；`competitor_monitor` 比较同一 SKU 的相邻抓取，识别价格、评分、评价数变化，计算价格带/竞争位置，生成 `competitor_monitor` 工作流和负责人提醒。
+- **自动化任务**：`automation_agent` 复用 SLA 巡检，补充待接手上新资料缺口检查，并附带竞品变化检查；只创建提醒/工作流，`no_auto_publish=true`，不自动审批、改规则或发布。
+- **通用运营问答**：复用现有真实模型对话、角色和知识检索工具，进入 Agent 中心/导航。
+- **Agent 中心**：`GET /api/agents/overview` 返回五个 Agent 的权限可用性、最近运行、指标和调度信息；前端 `AgentHubPage` 统一打开，竞品/自动化各有独立页面。
+
+调度：`competitor_monitor` 和 `automation_cycle` 由 scheduler 按日去重入队，worker 执行并写审计；`SLA_SCHEDULER_MODE=inline|external|off` 仍统一控制调度。
+
 ## 验证
 
 ```text
-backend pytest：167 passed（最终以本次提交运行结果为准）
-browser Playwright：6 passed
+backend pytest：179 passed
+browser Playwright：11 passed
 frontend tsc -b：通过
 frontend vite build：通过
 Alembic upgrade head：通过

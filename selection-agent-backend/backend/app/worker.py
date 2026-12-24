@@ -34,6 +34,32 @@ def _run_job(job: dict[str, Any]) -> dict[str, Any]:
             detail={"created": len(result.get("created") or []), "source": "worker", "org": org},
         )
         return result
+    if job_type == "automation_cycle":
+        from app import automation_agent
+        org = str(payload.get("org") or job.get("org_id") or "demo")
+        with organization(org):
+            result = automation_agent.run_automation_cycle()
+        record_audit(
+            "automation.run",
+            org_id=org,
+            resource_type="workflow",
+            resource_id=str(result.get("workflow_id") or ""),
+            detail={"summary": result.get("summary"), "source": "worker"},
+        )
+        return result
+    if job_type == "competitor_monitor":
+        from app import competitor_monitor
+        org = str(payload.get("org") or job.get("org_id") or "demo")
+        with organization(org):
+            result = competitor_monitor.run_monitor(sync=True)
+        record_audit(
+            "competitor.monitor",
+            org_id=org,
+            resource_type="workflow",
+            resource_id=str(result.get("workflow_id") or ""),
+            detail={"alerts": len(result.get("alerts") or []), "severity": result.get("severity"), "sync": True, "source": "worker"},
+        )
+        return result
     if job_type == "copilot_eval":
         from app.copilot_eval import run_eval
         return run_eval(mode=str(payload.get("mode") or "mock"), output_path=payload.get("output_path"))

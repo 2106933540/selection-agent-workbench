@@ -19,6 +19,9 @@ const ManagementSlaCard = lazy(() => import('./ManagementSlaCard'))
 const ApprovalQueue = lazy(() => import('./ApprovalQueue'))
 const ManagementWorkflowTable = lazy(() => import('./ManagementWorkflowTable'))
 const AuditPage = lazy(() => import('./AuditPage'))
+const AgentHubPage = lazy(() => import('./AgentHubPage'))
+const CompetitorPage = lazy(() => import('./CompetitorPage'))
+const AutomationPage = lazy(() => import('./AutomationPage'))
 import { agents, roleNavigation, tabItems, pageLabels, pageDescriptions, pageIcons, ROLE_CARDS, type Domain, type Page, type Tab } from './appConfig'
 import { acceptHandoff, ackReminder, createReminder, fetchHandoffs, fetchManagementOverview, fetchMyReminders, fetchTeam, reassignHandoff, runEscalation, sendManagementChat, setHandoffPriority, type Handoff, type ManagementOverview, type Reminder, type TeamMember } from './managementApi'
 import { confirmSelection, controlWorkflow, decideApproval, decideApprovalBatch, fetchApprovals, fetchWorkflow, fetchWorkflows, importSelectionWorkflow, runPostLaunchReview, type ApprovalItem, type ReviewResult, type WorkflowRecord, type WorkflowSummary } from './workflowApi'
@@ -104,10 +107,10 @@ function formatValue(value: unknown): string {
 }
 
 const ROADMAP = [
-  { name: '客服问题归因', stage: '现有原型', desc: '已有客服样本导入、浏览器脱敏和本机关键词归因；后续作为独立 Agent 接入多 Agent 工作流。' },
-  { name: '上线复盘', stage: '已接入', desc: '导入上线后销量、退货和评价，对比原假设并给出规则修正建议，人工审批后才更新。' },
-  { name: '竞品监控', stage: '规划中', desc: '周期性更新竞品价格、销量和评价，生成价格带与竞争位置变化提醒。' },
-  { name: '自动化任务', stage: '规划中', desc: '定时选品检查、上新资料提醒和审批待办；不自动发布到外部平台。' },
+  { name: '客服问题归因', stage: '已接入', desc: '客服样本导入、脱敏、主题归因和 LLM 表达；生成归因工作流和证据产物，可加入任务。' },
+  { name: '上线复盘', stage: '已接入', desc: '对比上新基线与实际销量/退货/评分，生成 Agent 复盘摘要和规则建议，人工审批后才更新。' },
+  { name: '竞品监控', stage: '已接入', desc: '保留竞品快照历史，识别价格/评分/评价变化，生成价格带、位置、提醒和监控工作流。' },
+  { name: '自动化任务', stage: '已接入', desc: '定时选品确认、审批待办、交接资料缺口、催办和竞品检查；只生成提醒/工作流产物，不自动发布。' },
 ]
 
 function matchesQuery(values: unknown[], query: string): boolean {
@@ -1378,7 +1381,7 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
         <Button size="small" type="primary" disabled={!feedbackItems.length || !backendReady} onClick={() => void runVoiceAnalysis()}>分析主题</Button>
       </div>
       {visibleFeedback.length ? <div>{visibleFeedback.slice(0, 8).map(item => <div className="ops-run" key={`${item.id}-${item.text}`}><Tag>{item.kind}</Tag><span>{item.text}</span><small>{item.id}</small></div>)}</div> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无客服样本" />}
-      <VoicePanel voiceResult={voiceResult} onAddThemeTask={themeName => addTask(`客服主题跟进：${themeName}`, '客服问题归因')} />
+      <VoicePanel voiceResult={voiceResult} onAddThemeTask={themeName => addTask(`客服主题跟进：${themeName}`, '客服问题归因')} onOpenWorkflow={id => void openWorkflowDetail(id)} />
     </Card>
   )
 
@@ -1673,7 +1676,7 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
     const canUsePrototypes = user.role === 'operator' || user.role === 'listing'
     return (
     <div className="wb-page-stack">
-      <Card className="ops-panel" size="small" title="后续路线" extra={<Tag>Roadmap</Tag>}>
+      <Card className="ops-panel" size="small" title="单 Agent 路线" extra={<div className="wb-card-actions"><Button size="small" onClick={() => openPage('agents')}>Agent 中心</Button><Tag>已接入</Tag></div>}>
         <div className="wb-roadmap">{ROADMAP.map(item => <div className="wb-roadmap-item" key={item.name}><b>{item.name}</b><Tag>{item.stage}</Tag><p>{item.desc}</p></div>)}</div>
       </Card>
       {canManageConnectors && <Card className="ops-panel" size="small" title="外部连接器" extra={<Button size="small" onClick={() => void loadIntegrationStatus()}>刷新状态</Button>}>
@@ -1689,10 +1692,10 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
         </div>}
         {competitorSnapshots.length > 0 && <div className="wb-table-wrap"><table className="wb-table"><thead><tr><th>SKU</th><th>商品</th><th>价格</th><th>评分</th><th>评价数</th><th>来源</th></tr></thead><tbody>{competitorSnapshots.slice(0, 10).map(item => <tr key={String(item.id)}><td>{item.sku || '—'}</td><td>{item.name || '—'}</td><td>{item.price ?? '—'}</td><td>{item.rating ?? '—'}</td><td>{item.reviews_count ?? '—'}</td><td>{item.source || '—'}</td></tr>)}</tbody></table></div>}
       </Card>}
-      {canUsePrototypes && <><Card className="ops-panel" size="small" title="实验入口" extra={<Tag>现有原型</Tag>}>
+      {canUsePrototypes && <><Card className="ops-panel" size="small" title="快速入口" extra={<Tag>单 Agent</Tag>}>
         <div className="wb-experiment-grid">
-          <div className="wb-experiment"><b>客服问题归因</b><p>现有客服样本导入、脱敏和本机主题归因；作为后续独立 Agent 接入。</p><Button size="small" onClick={() => openPage('voice')}>打开原型</Button></div>
-          <div className="wb-experiment"><b>通用运营问答</b><p>通用运营问题对话入口；不进入 MVP 主导航。</p><Button size="small" onClick={() => openPage('general')}>打开对话</Button></div>
+          <div className="wb-experiment"><b>客服问题归因</b><p>导入客服样本，生成主题、证据、Agent 摘要和工作流产物。</p><Button size="small" onClick={() => openPage('voice')}>打开 Agent</Button></div>
+          <div className="wb-experiment"><b>通用运营问答</b><p>通用电商运营问答，基于当前角色、行业包和知识检索工具。</p><Button size="small" onClick={() => openPage('general')}>打开 Agent</Button></div>
         </div>
       </Card>
       {renderFeedbackCard()}</>}
@@ -1841,6 +1844,9 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
           </div>
           <p className="wb-note">来源上新工作流：{reviewResult.source_listing_workflow_id}{reviewResult.variance.actual_rating != null ? ` · 实际评分 ${reviewResult.variance.actual_rating}` : ''}</p>
         </Card>
+        {reviewResult.agent_summary && <Card className="ops-panel" size="small" title="Agent 复盘摘要" extra={<div className="wb-card-actions"><Tag>{reviewResult.model || 'rules'}</Tag><Button size="small" type="link" onClick={() => void openWorkflowDetail(reviewResult.workflow_id)}>查看复盘工作流</Button></div>}>
+          <p className="wb-agent-summary">{reviewResult.agent_summary}</p>
+        </Card>}
         <Card className="ops-panel" size="small" title="复盘发现" extra={<Tag>{reviewResult.findings.length} 条</Tag>}>
           {reviewResult.findings.map((finding, index) => <div className="ops-run" key={index}><Tag color={finding.severity === 'high' ? 'red' : finding.severity === 'warning' ? 'gold' : 'blue'}>{finding.severity}</Tag><span>{finding.message}<small>{finding.suggestion}</small></span></div>)}
         </Card>
@@ -2027,6 +2033,7 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
         : tab === 'evidence' ? renderEvidence()
           : tab === 'collab' ? renderCollab()
             : renderRunTab()
+    : page === 'voice' ? <div className="wb-page-stack">{renderFeedbackCard()}{renderConversation()}</div>
     : isConversationPage ? renderConversation()
       : page === 'home' ? renderHome()
         : page === 'management' ? renderManagement()
@@ -2035,7 +2042,10 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
             : page === 'approvals' ? renderApprovals()
               : page === 'review' ? renderReview()
                 : page === 'audit' ? <Suspense fallback={<div className="wb-page-stack"><Card className="ops-panel" size="small"><Skeleton active paragraph={{ rows: 8 }} /></Card></div>}><AuditPage /></Suspense>
-                  : renderMore()
+                  : page === 'agents' ? <Suspense fallback={<div className="wb-page-stack"><Card className="ops-panel" size="small"><Skeleton active paragraph={{ rows: 6 }} /></Card></div>}><AgentHubPage onOpenPage={openPage} /></Suspense>
+                    : page === 'competitor' ? <Suspense fallback={<div className="wb-page-stack"><Card className="ops-panel" size="small"><Skeleton active paragraph={{ rows: 6 }} /></Card></div>}><CompetitorPage user={user} onOpenWorkflow={id => void openWorkflowDetail(id)} /></Suspense>
+                      : page === 'automation' ? <Suspense fallback={<div className="wb-page-stack"><Card className="ops-panel" size="small"><Skeleton active paragraph={{ rows: 6 }} /></Card></div>}><AutomationPage onOpenWorkflow={id => void openWorkflowDetail(id)} /></Suspense>
+                        : renderMore()
 
   const systemPopover = <div className="wb-system-popover">
     <div><span><AppIcon name="server" size={16} />本机服务</span><b className={backendReady ? 'ok' : 'off'}>{backendReady ? '已连接' : '未连接'}</b></div>

@@ -9,6 +9,10 @@ from uuid import uuid4
 from pydantic import BaseModel, Field
 
 from app import industry
+from app.config import settings
+from app.llm import ChatMessage, get_real_llm_client
+from app.usage import usage_summary
+from app.usage_tracker import usage_scope
 from app.workflows import store
 from app.workflows.adapters import find_listing_for_review
 
@@ -156,6 +160,35 @@ def run_review(request: ReviewRequest) -> dict[str, Any]:
     variance = _compare(request, baseline)
     findings = _findings(variance, review_config)
     proposals = _proposals(findings, baseline)
+    high = [item for item in findings if item.get("severity") in {"high", "warning"}]
+    agent_summary = (
+        f"本次复盘发现 {len(findings)} 条偏差，其中 {len(high)} 条需要优先处理；"
+        + ("主要结论：" + "；".join(str(item.get("message") or "") for item in high[:2]) + "。" if high else "本期没有显著偏离基线。")
+        + f"生成 {len(proposals)} 条规则建议，等待人工审批后才可更新规则。"
+    )
+    usage: dict[str, Any] = {"cost": 0.0, "currency": "USD"}
+    model = "rules"
+    if settings.llm_mode == "deepseek" and settings.deepseek_api_key.strip():
+        prompt = (
+            f"你是上线复盘 Agent。SKU {baseline.get('sku') or listing_result.get('sku') or ''}，"
+            f"{request.period_days} 天实际销量 {request.actual_units_sold}，退货率 {request.actual_return_rate}，"
+            f"评分 {request.actual_rating}。\n"
+            f"与基线比较：{variance}\n复盘发现：{findings}\n规则建议：{proposals}\n"
+            "请用中文写 3-5 句复盘执行摘要：说明最关键偏差、最可能原因、建议先做什么以及审批边界。"
+            "不要编造未给出的数字，不要声称规则已经生效，不要自动发布。"
+        )
+        try:
+            with usage_scope() as scoped:
+                summary_text = get_real_llm_client().chat([
+                    ChatMessage("system", "你是电商上线复盘 Agent，回答基于给定基线、实际数据和发现。"),
+                    ChatMessage("user", prompt),
+                ], []).content.strip()
+            if summary_text:
+                agent_summary = summary_text
+                model = settings.model_name
+                usage = usage_summary(scoped)
+        except Exception:
+            pass
     workflow_id = f"review_{uuid4().hex[:12]}"
     actuals = {
         "units_sold": request.actual_units_sold,
@@ -175,10 +208,12 @@ def run_review(request: ReviewRequest) -> dict[str, Any]:
         "variance": variance,
         "findings": findings,
         "proposals": proposals,
+        "agent_summary": agent_summary,
+        "model": model,
         "status": "completed",
         "approval_required": True,
         "approval_status": "pending",
-        "usage": {"cost": 0.0, "currency": "USD"},
+        "usage": usage,
     }
     store.create_workflow(
         workflow_id,

@@ -83,7 +83,16 @@ jobs:
           workspace = workspace_store.read_workspace()
           assert any(item["id"] == "pg-task" for item in workspace["tasks"])
           assert any(item["id"] == "pg-feedback" for item in workspace["feedback"])
-          print("postgres workflow/workspace CRUD ok")
+          from app import automation_agent, competitor_monitor
+          workspace_store.append_competitor_snapshots([
+              {"id": "pg-c1@2026-12-20", "sku": "PG-C1", "name": "PG 竞品", "price": 300, "rating": 4.6, "reviews_count": 900, "source": "ci", "captured_at": "2026-12-20T00:00:00+00:00"},
+              {"id": "pg-c1@2026-12-21", "sku": "PG-C1", "name": "PG 竞品", "price": 260, "rating": 4.3, "reviews_count": 1200, "source": "ci", "captured_at": "2026-12-21T00:00:00+00:00"},
+          ])
+          competitor = competitor_monitor.run_monitor(sync=False, own_price=240, own_sku="PG-OWN")
+          assert competitor["workflow_id"].startswith("competitor_") and competitor["alerts"]
+          automation = automation_agent.run_automation_cycle()
+          assert automation["workflow_id"].startswith("automation_") and automation["no_auto_publish"] is True
+          print("postgres workflow/workspace/competitor/automation ok")
           PY
 
   frontend:

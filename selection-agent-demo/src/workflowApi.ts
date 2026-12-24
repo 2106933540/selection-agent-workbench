@@ -172,6 +172,8 @@ export interface ReviewResult {
   variance: Record<string, any>
   findings: { severity: string; code: string; message: string; suggestion: string }[]
   proposals: { target: string; change: string; reason: string; status: string }[]
+  agent_summary?: string
+  model?: string
   status: string
   approval_required: boolean
   approval_status: string

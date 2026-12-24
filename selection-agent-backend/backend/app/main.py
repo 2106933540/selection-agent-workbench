@@ -21,7 +21,10 @@ from pydantic import BaseModel, Field
 from app import escalation, industry, platform_db
 from app.auth import get_current_user, organization_ids, require_permission, validate_auth_settings
 from app.auth_router import router as auth_router
+from app.agents_router import router as agents_router
 from app.audit_router import router as audit_router
+from app.automation_router import router as automation_router
+from app.competitor_router import router as competitor_router
 from app.jobs_router import router as jobs_router
 from app.observability import setup_observability
 from app.agent.loop import AgentRunner
@@ -94,7 +97,10 @@ app.add_middleware(
 )
 
 app.include_router(auth_router)
+app.include_router(agents_router)
 app.include_router(audit_router)
+app.include_router(automation_router)
+app.include_router(competitor_router)
 app.include_router(jobs_router)
 app.include_router(ops_router)
 app.include_router(listing_router)

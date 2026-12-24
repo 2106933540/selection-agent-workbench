@@ -69,6 +69,17 @@ def test_scheduler_cycle_enqueues_per_org_and_worker_runs_sla(monkeypatch):
     assert any(item["status"] == "succeeded" for item in sla_rows)
 
 
+def test_scheduler_enqueues_competitor_and_automation_jobs(monkeypatch):
+    queued = scheduler.enqueue_competitor_cycle()
+    assert queued and all(item["type"] == "competitor_monitor" for item in queued)
+    assert [item["id"] for item in queued] == [item["id"] for item in scheduler.enqueue_competitor_cycle()]
+    automation = scheduler.enqueue_automation_cycle()
+    assert automation and all(item["type"] == "automation_cycle" for item in automation)
+    assert [item["id"] for item in automation] == [item["id"] for item in scheduler.enqueue_automation_cycle()]
+    assert worker.process_once("test-worker") is True
+    assert worker.process_once("test-worker") is True
+
+
 def test_copilot_eval_runs_as_worker_job(tmp_path):
     report_path = tmp_path / "eval-report.json"
     job = jobs.enqueue_job("copilot_eval", {"mode": "mock", "output_path": str(report_path)}, org_id="demo")

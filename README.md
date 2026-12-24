@@ -25,7 +25,8 @@
 - **上下文 Copilot（真实 Tool Calling）**：模型可调用 `get_selection_facts`、`search_knowledge`、`propose_ui_action`；工具结果会回灌模型后再生成最终回答，前端展示工具调用轨迹。对话读取当前角色、行业包、选品报告、材料、任务和交接，支持多轮追问与**服务端会话记忆**；回答引用 SKU/指标/风险/证据；动作只生成待点击按钮，不会自动审批或发布。请求期间显示思考状态，回答可复制，失败回答可重试，输入框随内容增高并自动滚动到新消息。
 - **前端工程化**：登录后按需加载工作台 App；管理总览的 SLA / 审批 / 交接卡片与图表、Markdown、工作流表分别懒加载；Vite 不再把整个 Ant Design 固定进单一 vendor chunk，公共部分共享、页面私有组件随页面加载。
 - **浏览器级回归**：`e2e/` 使用 Playwright 覆盖登录、主题持久化、岗位工作台、管理总览卡片、审计页、Copilot 工具轨迹和生产 chunk 按需加载。
-- **统一平台库**：SQLAlchemy 平台库管理工作流、审批、交接、工作区、AgentRun、审计、队列、调度租约、Copilot 记忆和评测；两版 Alembic 迁移覆盖全部表，`PLATFORM_DATABASE_URL` 可切 PostgreSQL，旧 SQLite 有幂等迁移脚本；CI PostgreSQL job 真实执行迁移和工作流/工作区 CRUD。
+- **统一平台库**：SQLAlchemy 平台库管理工作流、审批、交接、工作区、AgentRun、审计、队列、调度租约、Copilot 记忆和评测；两版 Alembic 迁移覆盖全部表，`PLATFORM_DATABASE_URL` 可切 PostgreSQL，旧 SQLite 有幂等迁移脚本；CI PostgreSQL job 真实执行迁移、工作流/工作区、竞品监控和自动化任务 CRUD。
+- **五个单 Agent**：客服问题归因、上线复盘、竞品监控、自动化任务、通用运营问答统一进入 Agent 中心和角色导航。客服/复盘生成 LLM 摘要与工作流产物；竞品监控保留快照历史、价格带与变化提醒；自动化任务定时检查选品/审批/资料/竞品，只生成提醒和工作流，不自动审批、改规则或发布。
 - **异步任务与独立 SLA 调度**：数据库队列支持 dedupe、重试和退避；`python -m app.scheduler` 独立入队，`python -m app.worker` 消费 `sla_escalation` / `copilot_eval` 任务，调度租约避免多实例重复调度。
 - **审计与可观测性**：请求 ID 中间件、JSON 结构化日志、可选 OpenTelemetry；登录、Copilot、审批、确认、交接、催办、SLA 和人工接管写审计日志，主决策/管理员可打开审计日志页查询。
 - **Copilot 评测**：10 条工具调用用例，报告工具选择准确率、动作准确率、错误动作率、groundedness、延迟、token 和成本；`--mode live` 使用真实模型，`--mode mock` 只验证评测链路。
@@ -151,7 +152,7 @@ python -m compileall -q app
 python -m pytest -q
 ```
 
-后端测试固定使用 Mock 模式；当前共 170 个后端测试，另有 7 个浏览器回归用例。Copilot 评测另有 10 条用例（`--mode mock` 验证链路，`--mode live` 用真实模型）。合成样本在 `selection-agent-backend/backend/app/data/samples`，缺失样本会导致选品流水线测试失败。
+后端测试固定使用 Mock 模式；当前共 179 个后端测试，另有 11 个浏览器回归用例。Copilot 评测另有 10 条用例（`--mode mock` 验证链路，`--mode live` 用真实模型）。合成样本在 `selection-agent-backend/backend/app/data/samples`，缺失样本会导致选品流水线测试失败。
 
 平台库迁移和独立进程命令：
 
@@ -262,6 +263,11 @@ python -m app.legacy_migration --source runs/workflows.sqlite3
 - [x] 主决策管理总览、催办、改派、SLA 自动升级和管理 Agent 动作
 - [x] 生产 SSO 网关接入、组织隔离和生产启动保护
 - [x] 选品结果图表、任务式运营流程和移动端适配
+- [x] 客服问题归因 Agent：LLM 摘要、证据引用、工作流产物与任务
+- [x] 上线复盘 Agent：摘要、审批边界与工作流
+- [x] 竞品监控 Agent：快照历史、价格带、变化提醒与定时检查
+- [x] 自动化任务 Agent：选品/审批/上新资料检查与提醒
+- [x] Agent 中心与五个单 Agent 导航接入
 
 ### 后续补充
 
