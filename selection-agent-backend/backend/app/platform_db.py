@@ -125,6 +125,29 @@ class AssistantTask(Base):
     )
 
 
+class ImportedDataset(Base):
+    """Validated CSV data imported by an operator and usable as selection input."""
+
+    __tablename__ = "imported_datasets"
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    org_id: Mapped[str] = mapped_column(String(64), nullable=False, default="demo", index=True)
+    name: Mapped[str] = mapped_column(String(160), nullable=False, default="")
+    pack_id: Mapped[str] = mapped_column(String(40), nullable=False, default="apparel")
+    file_name: Mapped[str] = mapped_column(String(255), nullable=False, default="")
+    row_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    valid_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    error_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    quality_score: Mapped[float] = mapped_column(Float, nullable=False, default=0)
+    columns_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    mapping_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    rows_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    errors_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    selection_files_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    source_upload_id: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    created_by: Mapped[str] = mapped_column(String(120), nullable=False, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, index=True)
+
+
 class CaseComment(Base):
     """Persisted team comments on a business case (selection root workflow)."""
 

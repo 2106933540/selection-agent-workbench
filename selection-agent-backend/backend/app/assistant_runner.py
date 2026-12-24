@@ -43,6 +43,19 @@ def _selection_run(goal: str, context: dict[str, Any], user: dict[str, Any]) -> 
         raise ValueError("选品 Agent 未返回结构化报告")
     actor = str(user.get("name") or user.get("username") or "assistant")
     imported = import_selection_session(state.session_id, actor=actor)
+    workflow_id = str(imported.get("id") or f"selection_{state.session_id}")
+    dataset_id = str(context.get("dataset_id") or "")
+    if dataset_id:
+        from app.workflows import store
+        workflow = store.get_workflow(workflow_id)
+        if workflow:
+            workflow_context = dict(workflow.get("context") or {})
+            workflow_context.update({
+                "dataset_id": dataset_id, "dataset_name": str(context.get("dataset_name") or ""),
+                "dataset_row_count": int(context.get("dataset_row_count") or 0),
+                "dataset_quality_score": float(context.get("dataset_quality_score") or 0),
+            })
+            store.update_workflow(workflow_id, context=workflow_context)
     usage = usage_summary(state.usage)
     trace = [event.model_dump() for event in state.trace]
     selection = {
@@ -52,15 +65,15 @@ def _selection_run(goal: str, context: dict[str, Any], user: dict[str, Any]) -> 
         "report": report,
         "usage": usage,
         "trace": trace,
-        "inputLabel": "AI 助理 · 当前上传资料" if raw_text else "AI 助理 · 内置合成样例",
+        "inputLabel": f"数据集 · {context.get('dataset_name')}" if dataset_id else ("AI 助理 · 当前上传资料" if raw_text else "AI 助理 · 内置合成样例"),
         "packId": pack_id,
     }
     return {
         "status": "waiting_confirmation",
-        "workflow_id": str(imported.get("id") or f"selection_{state.session_id}"),
+        "workflow_id": workflow_id,
         "result": {
             "selection": selection,
-            "selection_workflow_id": str(imported.get("id") or f"selection_{state.session_id}"),
+            "selection_workflow_id": workflow_id,
         },
     }
 

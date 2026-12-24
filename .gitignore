@@ -17,6 +17,8 @@
 **/.trash/
 
 # Runtime artifacts and logs
+# Generated dataset inputs are runtime data; uploads are not source files
+selection-agent-backend/backend/app/data/samples/dataset_*
 **/runs/
 **/logs/
 *.log

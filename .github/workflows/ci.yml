@@ -58,7 +58,7 @@ jobs:
           from sqlalchemy import inspect
           from app import platform_db
           tables = set(inspect(platform_db.get_engine()).get_table_names())
-          expected = {"audit_logs", "background_jobs", "copilot_threads", "copilot_messages", "scheduler_leases", "eval_runs", "workflows", "workflow_steps", "workflow_events", "artifacts", "evidence", "approvals", "handoffs", "reminders", "workspace_meta", "products", "materials", "tasks", "agent_runs", "feedback", "competitor_snapshots", "assistant_tasks", "case_comments", "case_policies"}
+          expected = {"audit_logs", "background_jobs", "copilot_threads", "copilot_messages", "scheduler_leases", "eval_runs", "workflows", "workflow_steps", "workflow_events", "artifacts", "evidence", "approvals", "handoffs", "reminders", "workspace_meta", "products", "materials", "tasks", "agent_runs", "feedback", "competitor_snapshots", "assistant_tasks", "case_comments", "case_policies", "imported_datasets"}
           missing = expected - tables
           assert not missing, f"missing tables: {sorted(missing)}"
           print("postgres platform tables:", sorted(expected))

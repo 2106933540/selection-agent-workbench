@@ -225,11 +225,20 @@ OTEL_EXPORTER_OTLP_ENDPOINT=
 - 历史 Case 保留当时 SLAs/意见；策略更新只影响之后读取与决定。风险值缺失标记为待补数据，不默认通过。
 
 
+## 11. 真实 CSV 数据接入到选品与 Case
+
+- 新增 `imported_datasets` 表（迁移 `e5b7d9c1f304`）保存数据集、映射、有效行、错误、质量分和标准化选品文件名。
+- `/api/data-imports`：上传预览 → 字段映射 → 校验；支持 UTF-8/BOM/GB18030、≤2000 行、必填 SKU/商品名称/实际售价/成本价；自动建议字段映射但允许修正。
+- 校验错误逐行返回并预览：缺字段、非法数字、负价、成本高于售价、评分/退货率范围、重复 SKU；只导入有效行，错误行不入模型。
+- 导入将有效行生成现有 Agent 能识别的 `价格表` 和 `供应商报价` CSV（真实 SKU、成本、价格），不使用合成填充；数据集通过 `dataset_selection.start` 创建真实 AssistantTask，复用 Selection Agent、状态机和审批。
+- `AssistantRunner._selection_run` 将 `dataset_id/name/row_count/quality_score` 写入 selection workflow context；Case 读模型返回 `dataset`，队列/详情展示源文件、有效行和质量，Case 摘要只保留第一段结论（长 Markdown 全文留在关联工作流）。
+- 新增“数据接入”页：模板下载、真实上传、映射、错误与有效行预览、数据集列表/详情和一键发起选品；运营可上传，主决策/管理员只读查看，后端仍按 `selection:run` 校验。
+
 ## 验证
 
 ```text
-backend pytest：207 passed
-browser Playwright：24 passed
+backend pytest：211 passed
+browser Playwright：25 passed
 frontend tsc -b：通过
 frontend vite build：通过
 Alembic upgrade head：通过

@@ -126,3 +126,11 @@
 .case-policy-row > span:first-child b { color: #324e6b; font-size: 12px; }
 .case-policy-row > span b { color: #416187; font-size: 11px; }
 .case-policy-row .ant-tag { margin-inline-end: 0; justify-self: end; }
+
+.case-dataset-card { margin: 12px 0; border-color: #d6e5fb !important; background: #f9fcff; }
+.case-dataset-info { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.case-dataset-info > div:first-child { display: flex; flex-direction: column; gap: 3px; }
+.case-dataset-info b { color: #294d75; font-size: 12px; }
+.case-dataset-info small { color: #8195ad; font-size: 10px; }
+.case-dataset-info > div:last-child { display: flex; align-items: baseline; gap: 5px; color: #8095ad; font-size: 10px; }
+.case-dataset-info > div:last-child b { color: #2e659e; font-size: 17px; }

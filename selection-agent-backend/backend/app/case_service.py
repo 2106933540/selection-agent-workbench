@@ -9,16 +9,36 @@ them into a role-aware queue and decision-record view.
 from __future__ import annotations
 
 import json
+import re
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from app import case_policy
+from app import case_policy, dataset_service
 from app.case_collab import comments_by_case, list_comments
 from app.platform_db import AssistantTask, session_scope
 from app.workflows import store
 
 ROLE_LABELS = {"operator": "运营", "manager": "主决策", "listing": "上新", "admin": "管理员"}
 
+
+
+def _short_summary(value: Any, limit: int = 260) -> str:
+    text = str(value or "")
+    text = re.sub(r"```.*?```", " ", text, flags=re.S)
+    candidate = ""
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith(("#", "|", "---", "- ", "* ")):
+            continue
+        candidate = re.sub(r"^\s*#{1,6}\s*", "", line)
+        candidate = re.sub(r"[*_`>|]", "", candidate)
+        candidate = re.sub(r"\s+", " ", candidate).strip()
+        if candidate:
+            break
+    if not candidate:
+        candidate = re.sub(r"[*_`>|]", "", text)
+        candidate = re.sub(r"\s+", " ", candidate).strip()
+    return candidate if len(candidate) <= limit else candidate[:limit].rstrip() + "…"
 
 def _parse_dt(value: Any) -> datetime | None:
     if not value:
@@ -175,6 +195,7 @@ def _build_case(
     if kind == "market":
         title = str(root.get("title") or "市场对比")
     tasks_for_case = [task for task in tasks if str(task.workflow_id or "") in workflow_ids]
+    dataset_id = str(_dict((selection or root).get("context")).get("dataset_id") or "")
     evidence_count = sum(len(item.get("evidence") or []) for item in (selection, listing, review, market) if item)
     artifact_count = sum(len(item.get("artifacts") or []) for item in (selection, listing, review, market) if item)
     pending_approvals = []
@@ -200,7 +221,7 @@ def _build_case(
         "product_name": product_name,
         "channel": channel,
         **stage,
-        "summary": str(result.get("final_answer") or result.get("agent_summary") or plan.get("summary") or _dict(result.get("recommendation")).get("summary") or ""),
+        "summary": _short_summary(result.get("final_answer") or result.get("agent_summary") or plan.get("summary") or _dict(result.get("recommendation")).get("summary") or ""),
         "risk_level": risk_level,
         "created_by": root.get("created_by") or "",
         "created_at": created_at,
@@ -232,6 +253,9 @@ def _build_case(
             "actual_units_sold": (result.get("variance") or {}).get("actual_units"),
             "return_rate_delta": (result.get("variance") or {}).get("return_rate_delta"),
         },
+        "dataset_id": dataset_id or None,
+        "dataset_name": str(_dict((selection or root).get("context")).get("dataset_name") or ""),
+        "dataset": None,
         "tasks": [_task_item(task) for task in tasks_for_case],
     }
 
@@ -287,6 +311,8 @@ def list_cases(user: dict[str, Any], *, scope: str = "mine") -> dict[str, Any]:
             cases.append(_build_case("review", selection=None, selection_handoff=None, listing=None, review=item, market=None, all_handoffs=by_selection, tasks=tasks, policy=policy))
     user_id = str(user.get("id") or user.get("username") or "")
     for item in cases:
+        if item.get("dataset_id"):
+            item["dataset"] = dataset_service.dataset_for_case(org, str(item["dataset_id"]))
         item["my_action"] = bool(item.get("next_role") == user.get("role"))
         item["comment_count"] = len(comments.get(item["id"], []))
         item["mentions_me"] = sum(1 for comment in comments.get(item["id"], []) if comment.get("author_id") != user_id and any(mention.get("id") == user_id for mention in comment.get("mentions") or []))
@@ -338,6 +364,8 @@ def get_case(case_id: str, user: dict[str, Any]) -> dict[str, Any] | None:
         "selection" if selection else ("listing" if kind == "listing" else ("market" if kind == "market_comparison" else "review")),
         selection=selection, selection_handoff=handoff, listing=listing, review=review, market=market, all_handoffs={case_id: handoff} if handoff else {}, tasks=tasks, policy=policy,
     )
+    if built.get("dataset_id"):
+        built["dataset"] = dataset_service.dataset_for_case(org, str(built["dataset_id"]))
     built["my_action"] = bool(built.get("next_role") == user.get("role"))
     linked = [item for item in (selection, listing, review, market) if item]
     evidence = []

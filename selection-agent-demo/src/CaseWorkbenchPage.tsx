@@ -237,7 +237,7 @@ export default function CaseWorkbenchPage({ user, onNavigate, onOpenWorkflow, on
           <thead><tr><th>案件 / SKU</th><th>当前阶段</th><th>下一步</th><th>关键指标</th><th>证据</th><th>时效</th><th /></tr></thead>
           <tbody>
             {cases.map(item => <tr key={item.id} onClick={() => void openCase(item.id)} tabIndex={0} onKeyDown={event => { if (event.key === 'Enter') void openCase(item.id) }}>
-              <td><div className="case-name"><strong>{item.title}</strong><small>{item.id} · {item.channel || '未指定渠道'} · {item.kind} · {item.comment_count} 评论</small></div></td>
+              <td><div className="case-name"><strong>{item.title}</strong><small>{item.id} · {item.channel || '未指定渠道'} · {item.kind} · {item.comment_count} 评论{item.dataset ? ` · 数据集 ${item.dataset.name}` : ''}</small></div></td>
               <td><Tag color={stageTone(item)}>{item.stage}</Tag>{item.overdue && <Tag color="red">超时</Tag>}{item.policy_status === 'fail' && <Tag color="red">策略例外</Tag>}{item.mentions_me > 0 && <Tag color="blue">@我 {item.mentions_me}</Tag>}</td>
               <td><strong>{item.next_action}</strong><small>{item.next_role_label} · {item.pending_approval_count} 个待审批</small></td>
               <td><div className="case-inline-metrics"><span>毛利 <b>{pct(item.key_metrics.gross_margin_rate)}</b></span><span>风险 <b>{item.key_metrics.risk_total ?? '—'}</b></span><span>准备度 <b>{item.key_metrics.readiness_score ?? '—'}</b></span></div></td>
@@ -275,6 +275,11 @@ export default function CaseWorkbenchPage({ user, onNavigate, onOpenWorkflow, on
             </div>
           </div>
         </Card>
+
+        {detail.dataset && <Card size="small" className="case-dataset-card" title={<span><AppIcon name="layers" size={15} /> 数据来源 <Tag color="blue">已校验 CSV</Tag></span>} extra={<Button size="small" onClick={() => { closeDetail(); onNavigate('data') }}>查看数据集</Button>}>
+          <div className="case-dataset-info"><div><b>{detail.dataset.name}</b><small>{detail.dataset.file_name} · {detail.dataset.valid_count} 条有效数据 / {detail.dataset.row_count} 行</small></div><div><span>质量</span><b>{detail.dataset.quality_score.toFixed(1)}%</b></div></div>
+          <p className="wb-note">本 Case 的选品输入来自该数据集导入时生成的标准价格表与供应商报价，不使用未校验的原始行。</p>
+        </Card>}
 
         <Card size="small" className={`case-policy-card ${detail.policy_status === 'fail' ? 'policy-exception' : ''}`} title={<span>策略检查 <Tag color={detail.policy_status === 'pass' ? 'green' : detail.policy_status === 'fail' ? 'red' : 'default'}>{detail.policy_status === 'pass' ? '通过' : detail.policy_status === 'fail' ? '例外 · 需特批' : '待补数据'}</Tag></span>}>
           <p className="wb-note">按当前组织策略实时检查；策略例外不会自动放行，主决策批准时必须填写特批说明。</p>

@@ -60,6 +60,9 @@ export type CaseSummary = {
   mentions_me: number
   policy_status: 'pass' | 'fail' | 'unknown'
   policy_checks: PolicyCheck[]
+  dataset_id: string | null
+  dataset_name: string
+  dataset: { id: string; name: string; row_count: number; valid_count: number; quality_score: number; file_name: string } | null
 }
 
 export type PolicyCheck = {
