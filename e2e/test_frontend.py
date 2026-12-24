@@ -276,3 +276,13 @@ def test_voice_agent_page_shows_llm_summary_and_workflow(page: Page) -> None:
     page.get_by_role("button", name=re.compile("分析主题")).click()
     expect(page.get_by_text("Agent 归因摘要", exact=True)).to_be_visible(timeout=20_000)
     expect(page.get_by_text("本次分析 1 条样本，主要问题是尺码偏小或信息不清。", exact=True)).to_be_visible()
+
+def test_connector_page_replaces_duplicate_more_entries(page: Page) -> None:
+    sign_in(page, "主决策-王总")
+    page.get_by_role("button", name=re.compile("连接器")).click()
+    expect(page.get_by_text("系统连接器", exact=True)).to_be_visible(timeout=20_000)
+    expect(page.get_by_text("去竞品监控查看价格带和告警", exact=False)).to_be_visible()
+    expect(page.get_by_text("单 Agent 路线", exact=True)).to_have_count(0)
+    expect(page.get_by_text("快速入口", exact=True)).to_have_count(0)
+    expect(page.get_by_text("客服样本", exact=True)).to_have_count(0)
+    expect(page.get_by_text("更多", exact=True)).to_have_count(0)

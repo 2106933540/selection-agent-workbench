@@ -26,7 +26,6 @@ export const roleNavigation: Record<AuthUser['role'], { primary: NavModule[]; se
       { id: 'voice', label: '客服归因', icon: 'voice' },
       { id: 'general', label: '运营问答', icon: 'chat' },
       { id: 'agents', label: 'Agent 中心', icon: 'chat' },
-      { id: 'more', label: '更多', icon: 'more' },
     ],
   },
   listing: {
@@ -37,7 +36,6 @@ export const roleNavigation: Record<AuthUser['role'], { primary: NavModule[]; se
     secondary: [
       { id: 'voice', label: '客服归因', icon: 'voice' },
       { id: 'agents', label: 'Agent 中心', icon: 'chat' },
-      { id: 'more', label: '更多', icon: 'more' },
     ],
   },
   manager: {
@@ -51,7 +49,7 @@ export const roleNavigation: Record<AuthUser['role'], { primary: NavModule[]; se
       { id: 'automation', label: '自动化任务', icon: 'tasks' },
       { id: 'agents', label: 'Agent 中心', icon: 'chat' },
       { id: 'audit', label: '审计日志', icon: 'approvals' },
-      { id: 'more', label: '更多', icon: 'more' },
+      { id: 'more', label: '连接器', icon: 'server' },
     ],
   },
   admin: {
@@ -61,7 +59,7 @@ export const roleNavigation: Record<AuthUser['role'], { primary: NavModule[]; se
       { id: 'automation', label: '自动化任务', icon: 'tasks' },
       { id: 'agents', label: 'Agent 中心', icon: 'chat' },
       { id: 'audit', label: '审计日志', icon: 'approvals' },
-      { id: 'more', label: '更多', icon: 'more' },
+      { id: 'more', label: '连接器', icon: 'server' },
     ],
   },
 }
@@ -87,7 +85,7 @@ export const pageLabels: Record<Page, string> = {
   agents: 'Agent 中心',
   competitor: '竞品监控',
   automation: '自动化任务',
-  more: '更多',
+  more: '连接器',
 }
 export const pageDescriptions: Record<Page, string> = {
   home: '按当前岗位开始工作',
@@ -104,7 +102,7 @@ export const pageDescriptions: Record<Page, string> = {
   agents: '五个单 Agent 的统一入口、状态与最近运行',
   competitor: '竞品价格带、评分/评价变化和历史快照',
   automation: '定时选品、审批、交接资料与竞品检查',
-  more: '路线图与实验能力',
+  more: '发布网关、客服 feed 与竞品 feed 的连接器状态',
 }
 export const pageIcons: Record<Page, IconName> = {
   home: 'workbench',
@@ -121,7 +119,7 @@ export const pageIcons: Record<Page, IconName> = {
   agents: 'chat',
   competitor: 'market',
   automation: 'tasks',
-  more: 'more',
+  more: 'server',
 }
 export const ROLE_CARDS: Record<'selection' | 'listing', RoleCard[]> = {
   selection: [

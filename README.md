@@ -152,7 +152,7 @@ python -m compileall -q app
 python -m pytest -q
 ```
 
-后端测试固定使用 Mock 模式；当前共 179 个后端测试，另有 11 个浏览器回归用例。Copilot 评测另有 10 条用例（`--mode mock` 验证链路，`--mode live` 用真实模型）。合成样本在 `selection-agent-backend/backend/app/data/samples`，缺失样本会导致选品流水线测试失败。
+后端测试固定使用 Mock 模式；当前共 179 个后端测试，另有 12 个浏览器回归用例。Copilot 评测另有 10 条用例（`--mode mock` 验证链路，`--mode live` 用真实模型）。合成样本在 `selection-agent-backend/backend/app/data/samples`，缺失样本会导致选品流水线测试失败。
 
 平台库迁移和独立进程命令：
 
@@ -225,7 +225,7 @@ python -m app.legacy_migration --source runs/workflows.sqlite3
 4. 主决策审批通过后系统自动生成上新 handoff；登录 `listing`，在上新工作台接手任务并生成上新方案，提交上新审批。
 5. 登录 `manager` 审批上新；管理员可管理连接器和发布，运营可查看进度；运营不执行上架。
 6. 上线后进入上线复盘，选择上新方案并输入实际销量/退货率/评分，查看复盘发现与规则建议。
-7. 在“更多”查看外部连接器与实验能力；发布、客服 feed 和竞品 feed 均需配置环境变量后才会真正外联。
+7. 在“连接器”查看发布网关、客服 feed 和竞品 feed 状态；发布、客服 feed 和竞品 feed 均需配置环境变量后才会真正外联。
 8. 当前限制：真实平台发布需要官方规则包和平台/网关凭证；客服 feed 默认关闭且只做基础模式脱敏。
 
 总体大纲见 [docs/PRODUCT_OUTLINE.md](docs/PRODUCT_OUTLINE.md)，完整讲解稿见 [docs/PORTFOLIO_DEMO.md](docs/PORTFOLIO_DEMO.md)，视觉系统见 [docs/UI_DESIGN_SYSTEM.md](docs/UI_DESIGN_SYSTEM.md)，行业包开发说明见 [docs/INDUSTRY_PACKS.md](docs/INDUSTRY_PACKS.md)，市场 CSV 导入说明见 [docs/MARKET_CSV_IMPORT.md](docs/MARKET_CSV_IMPORT.md)，外部连接器与规则校验说明见 [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md)，公开展示安全检查见 [docs/LOCAL_SECURITY_REVIEW.md](docs/LOCAL_SECURITY_REVIEW.md)。

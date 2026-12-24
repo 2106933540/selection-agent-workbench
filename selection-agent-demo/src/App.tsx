@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Card, Empty, Input, Modal, Popover, Segmented, Select, Skeleton, Tag, message } from 'antd'
 import { runSelectionAnalysis } from './selectionApi'
 import { runListingWorkflowStream, type ListingWorkflowResult } from './listingApi'
-import { fetchCompetitorSnapshots, fetchIntegrationStatus, publishWorkflow, syncCompetitorSnapshots, syncCustomerFeedback, type IntegrationStatus } from './integrationApi'
+import { fetchIntegrationStatus, publishWorkflow, syncCompetitorSnapshots, syncCustomerFeedback, type IntegrationStatus } from './integrationApi'
 import { runMarketComparison, type MarketComparisonResult } from './marketApi'
 import { fetchIndustryPacks, type IndustryPack } from './industryApi'
 import type { AuthUser } from './authApi'
@@ -106,13 +106,6 @@ function formatValue(value: unknown): string {
   }
 }
 
-const ROADMAP = [
-  { name: '客服问题归因', stage: '已接入', desc: '客服样本导入、脱敏、主题归因和 LLM 表达；生成归因工作流和证据产物，可加入任务。' },
-  { name: '上线复盘', stage: '已接入', desc: '对比上新基线与实际销量/退货/评分，生成 Agent 复盘摘要和规则建议，人工审批后才更新。' },
-  { name: '竞品监控', stage: '已接入', desc: '保留竞品快照历史，识别价格/评分/评价变化，生成价格带、位置、提醒和监控工作流。' },
-  { name: '自动化任务', stage: '已接入', desc: '定时选品确认、审批待办、交接资料缺口、催办和竞品检查；只生成提醒/工作流产物，不自动发布。' },
-]
-
 function matchesQuery(values: unknown[], query: string): boolean {
   const term = query.trim().toLowerCase()
   return !term || values.some(value => String(value ?? '').toLowerCase().includes(term))
@@ -162,7 +155,6 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
   const [reviewError, setReviewError] = useState<string | null>(null)
   const [integrationStatus, setIntegrationStatus] = useState<IntegrationStatus | null>(null)
   const [integrationBusy, setIntegrationBusy] = useState(false)
-  const [competitorSnapshots, setCompetitorSnapshots] = useState<Record<string, any>[]>([])
   const [publishResult, setPublishResult] = useState<Record<string, any> | null>(null)
   const [marketPlatform, setMarketPlatform] = useState<'淘宝' | '京东'>('淘宝')
   const [marketCategory, setMarketCategory] = useState('牛仔裤')
@@ -1103,10 +1095,7 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
     try {
       const result = await syncCompetitorSnapshots()
       if (result.status === 'disabled') message.warning(result.reason || '未配置竞品 feed')
-      else {
-        setCompetitorSnapshots(result.items ?? [])
-        message.success(`已同步 ${result.count ?? 0} 条竞品快照`)
-      }
+      else message.success(`已同步 ${result.count ?? 0} 条竞品快照`)
     } catch (error) {
       message.error((error as Error).message)
     } finally {
@@ -1301,10 +1290,6 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
     if (page === 'management') { void loadMyReminders(); void loadManagement() }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, user.role])
-  useEffect(() => {
-    if (page !== 'more' || (user.role !== 'manager' && user.role !== 'admin')) return
-    void fetchCompetitorSnapshots().then(setCompetitorSnapshots).catch(() => setCompetitorSnapshots([]))
-  }, [page, user.role])
   useEffect(() => { if (page === 'approvals') void loadApprovals('pending') }, [page])
   useEffect(() => { if (page === 'review') void loadReviewWorkflows() }, [page, packId])
 
@@ -1335,7 +1320,7 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
     : page === 'listing'
       ? '确认材料清单后，可以问我缺项、渠道准备度或上新排期。上传资料后我会先整理候选字段。'
       : page === 'voice'
-        ? '在“更多”里导入客服 CSV 后，可以问我评价、退货和咨询里最集中的主题。'
+        ? '在上方导入客服 CSV 后，可以问我评价、退货和咨询里最集中的主题。'
         : '问一个电商运营问题；没有数据时我会先追问，不会编造数值。'
   const examplePrompts = page === 'listing'
     ? ['上新资料还缺什么？', '哪些项目需要我优先确认？']
@@ -1671,35 +1656,35 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
   )
 
   const renderMore = () => {
-    const canManageConnectors = user.role === 'manager' || user.role === 'admin'
     const canOperateConnectors = user.permissions.includes('connector:manage')
-    const canUsePrototypes = user.role === 'operator' || user.role === 'listing'
+    const connectors = [
+      { label: '发布网关', description: integrationStatus?.publish.description ?? '状态加载中…', configured: integrationStatus?.publish.configured, note: '仅提交发布包；真实发布仍需平台/网关凭证。' },
+      { label: '客服数据 feed', description: integrationStatus?.customer_feedback.description ?? '状态加载中…', configured: integrationStatus?.customer_feedback.configured, note: '外部同步会在服务端做基础脱敏。' },
+      { label: '竞品 feed', description: integrationStatus?.competitor.description ?? '状态加载中…', configured: integrationStatus?.competitor.configured, note: '同步后由竞品监控 Agent 生成价格带和变化提醒。' },
+    ]
+    const configured = connectors.filter(item => item.configured).length
     return (
-    <div className="wb-page-stack">
-      <Card className="ops-panel" size="small" title="单 Agent 路线" extra={<div className="wb-card-actions"><Button size="small" onClick={() => openPage('agents')}>Agent 中心</Button><Tag>已接入</Tag></div>}>
-        <div className="wb-roadmap">{ROADMAP.map(item => <div className="wb-roadmap-item" key={item.name}><b>{item.name}</b><Tag>{item.stage}</Tag><p>{item.desc}</p></div>)}</div>
-      </Card>
-      {canManageConnectors && <Card className="ops-panel" size="small" title="外部连接器" extra={<Button size="small" onClick={() => void loadIntegrationStatus()}>刷新状态</Button>}>
-        <p className="wb-note">默认关闭。配置 PUBLISH_WEBHOOK_URL / CUSTOMER_FEED_URL / COMPETITOR_FEED_URL 后由本机主动调用；真实平台发布需平台或网关凭证。</p>
-        <div className="wb-experiment-grid">
-          <div className="wb-experiment"><b>发布网关</b><p>{integrationStatus?.publish.description ?? '状态加载中…'}</p><Tag color={integrationStatus?.publish.configured ? 'green' : 'gold'}>{integrationStatus?.publish.configured ? '已配置' : '手动发布包'}</Tag></div>
-          <div className="wb-experiment"><b>客服数据 feed</b><p>{integrationStatus?.customer_feedback.description ?? '状态加载中…'}</p><Tag color={integrationStatus?.customer_feedback.configured ? 'green' : 'gold'}>{integrationStatus?.customer_feedback.configured ? '已配置' : '未配置'}</Tag></div>
-          <div className="wb-experiment"><b>竞品 feed</b><p>{integrationStatus?.competitor.description ?? '状态加载中…'}</p><Tag color={integrationStatus?.competitor.configured ? 'green' : 'gold'}>{integrationStatus?.competitor.configured ? '已配置' : '未配置'}</Tag></div>
-        </div>
-        {canOperateConnectors && <div className="wb-result-actions">
-          <Button size="small" loading={integrationBusy} onClick={() => void handleCustomerSync()}>同步客服样本</Button>
-          <Button size="small" loading={integrationBusy} onClick={() => void handleCompetitorSync()}>同步竞品快照</Button>
-        </div>}
-        {competitorSnapshots.length > 0 && <div className="wb-table-wrap"><table className="wb-table"><thead><tr><th>SKU</th><th>商品</th><th>价格</th><th>评分</th><th>评价数</th><th>来源</th></tr></thead><tbody>{competitorSnapshots.slice(0, 10).map(item => <tr key={String(item.id)}><td>{item.sku || '—'}</td><td>{item.name || '—'}</td><td>{item.price ?? '—'}</td><td>{item.rating ?? '—'}</td><td>{item.reviews_count ?? '—'}</td><td>{item.source || '—'}</td></tr>)}</tbody></table></div>}
-      </Card>}
-      {canUsePrototypes && <><Card className="ops-panel" size="small" title="快速入口" extra={<Tag>单 Agent</Tag>}>
-        <div className="wb-experiment-grid">
-          <div className="wb-experiment"><b>客服问题归因</b><p>导入客服样本，生成主题、证据、Agent 摘要和工作流产物。</p><Button size="small" onClick={() => openPage('voice')}>打开 Agent</Button></div>
-          <div className="wb-experiment"><b>通用运营问答</b><p>通用电商运营问答，基于当前角色、行业包和知识检索工具。</p><Button size="small" onClick={() => openPage('general')}>打开 Agent</Button></div>
-        </div>
-      </Card>
-      {renderFeedbackCard()}</>}
-    </div>
+      <div className="wb-page-stack">
+        <Card className="ops-panel" size="small" title="系统连接器" extra={<Button size="small" onClick={() => void loadIntegrationStatus()}>刷新状态</Button>}>
+          <p className="wb-note">默认关闭。配置 PUBLISH_WEBHOOK_URL / CUSTOMER_FEED_URL / COMPETITOR_FEED_URL 后由本机主动调用；真实平台发布需平台或网关凭证。</p>
+          <div className="wb-card-actions"><Tag color={configured === 3 ? 'green' : 'gold'}>{configured} / 3 已配置</Tag><span className="wb-note">连接器只负责外部数据/发布网关；五个 Agent 请从左侧导航或 Agent 中心进入。</span></div>
+          <div className="wb-experiment-grid">
+            {connectors.map(item => <div className="wb-experiment" key={item.label}>
+              <b>{item.label}</b>
+              <p>{item.description}</p>
+              <Tag color={item.configured ? 'green' : 'gold'}>{item.configured ? '已配置' : '未配置'}</Tag>
+              <p className="wb-note">{item.note}</p>
+            </div>)}
+          </div>
+          {canOperateConnectors && <div className="wb-result-actions">
+            <Button size="small" loading={integrationBusy} onClick={() => void handleCustomerSync()}>同步客服样本</Button>
+            <Button size="small" loading={integrationBusy} onClick={() => void handleCompetitorSync()}>同步竞品快照</Button>
+          </div>}
+          <div className="wb-result-actions">
+            <Button size="small" type="link" onClick={() => openPage('competitor')}>去竞品监控查看价格带和告警</Button>
+          </div>
+        </Card>
+      </div>
     )
   }
 
@@ -2100,7 +2085,7 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
           <div className="wb-title"><span className="wb-title-icon"><AppIcon name={pageIcons[page]} size={20} /></span><div><b>{headerTitle}</b><small>{pageDescriptions[page]}</small></div></div>
           <div className="wb-topbar-meta">
             {activePack && <Tag className="wb-chip wb-chip-pack"><AppIcon name="layers" size={14} />{activePack.name}</Tag>}
-            <Tag className="wb-chip"><AppIcon name={user.role === 'manager' || user.role === 'admin' ? 'management' : user.role === 'listing' ? 'listing' : 'workbench'} size={14} />{isConversationPage ? '对话模式' : page === 'home' ? '工作台' : page === 'management' ? '管理' : page === 'workspace' ? '我的任务' : page === 'market' ? '市场' : page === 'approvals' ? '审批' : page === 'review' ? '复盘' : '更多'}</Tag>
+            <Tag className="wb-chip"><AppIcon name={user.role === 'manager' || user.role === 'admin' ? 'management' : user.role === 'listing' ? 'listing' : 'workbench'} size={14} />{isConversationPage ? '对话模式' : pageLabels[page]}</Tag>
             <Popover content={systemPopover} trigger="click" placement="bottomRight" overlayClassName="wb-system-popover-overlay">
               <button type="button" className={`wb-chip wb-chip-system ${backendReady ? 'on' : 'off'}`} aria-label="查看系统状态">
                 <span className="wb-chip-dot" /><AppIcon name="server" size={14} />{backendReady ? '系统正常' : '系统异常'}
