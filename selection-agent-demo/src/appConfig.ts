@@ -2,7 +2,7 @@ import type { AuthUser } from './authApi'
 import type { IconName } from './icons'
 
 export type Domain = 'selection' | 'listing' | 'voice' | 'general'
-export type Page = Domain | 'cases' | 'assistant' | 'home' | 'policy' | 'data' | 'management' | 'workspace' | 'market' | 'approvals' | 'review' | 'audit' | 'agents' | 'competitor' | 'automation' | 'more'
+export type Page = Domain | 'cases' | 'assistant' | 'home' | 'policy' | 'data' | 'access' | 'management' | 'workspace' | 'market' | 'approvals' | 'review' | 'audit' | 'agents' | 'competitor' | 'automation' | 'more'
 export type Tab = 'chat' | 'result' | 'evidence' | 'collab' | 'run'
 export type RoleCard = { name: string; role: string; stage: string; color?: string; desc: string; tools?: string }
 
@@ -22,7 +22,7 @@ export const roleNavigation: Record<AuthUser['role'], { primary: NavModule[]; se
       { id: 'assistant', label: 'AI 助理', icon: 'assistant', hint: '一句话下达运营任务' },
       { id: 'home', label: '工作台', icon: 'workbench', hint: '开始一项运营任务' },
       { id: 'selection', label: '选品分析', icon: 'selection', hint: '资料 → 结论 → 转交' },
-      { id: 'data', label: '数据接入', icon: 'layers', hint: 'CSV 上传 → 映射 → 校验' },
+      { id: 'data', label: '数据目录', icon: 'layers', hint: '查看管理员已校验数据并发起选品' },
       { id: 'workspace', label: '任务中心', icon: 'tasks' },
     ],
     secondary: [
@@ -46,25 +46,23 @@ export const roleNavigation: Record<AuthUser['role'], { primary: NavModule[]; se
   manager: {
     primary: [
       { id: 'cases', label: '我的工作', icon: 'workbench', hint: '待审批和待处理案件' },
-      { id: 'assistant', label: 'AI 助理', icon: 'assistant', hint: '一句话下达运营任务' },
       { id: 'management', label: '管理总览', icon: 'management', hint: '进度、审批、催办' },
       { id: 'approvals', label: '审批', icon: 'approvals', hint: '选品和上新决策' },
+      { id: 'policy', label: '业务策略', icon: 'settings', hint: 'SLA、毛利率与风险阈值' },
     ],
     secondary: [
-      { id: 'policy', label: '策略配置', icon: 'settings', hint: 'SLA 与风险准入（只读）' },
-      { id: 'data', label: '数据接入', icon: 'layers', hint: '只读查看已导入数据集' },
-      { id: 'review', label: '上线复盘', icon: 'review' },
       { id: 'agents', label: 'Agent 中心', icon: 'chat' },
       { id: 'audit', label: '审计日志', icon: 'approvals' },
       { id: 'more', label: '连接器', icon: 'server' },
     ],
   },
   admin: {
-    primary: [{ id: 'cases', label: '我的工作', icon: 'workbench', hint: '待审批和待处理案件' }, { id: 'assistant', label: 'AI 助理', icon: 'assistant', hint: '一句话下达运营任务' }, { id: 'management', label: '管理总览', icon: 'management' }],
+    primary: [
+      { id: 'data', label: '数据接入', icon: 'layers', hint: '上传、映射、校验、版本与引用' },
+      { id: 'access', label: '用户与权限', icon: 'approvals', hint: '角色边界与权限矩阵' },
+      { id: 'policy', label: '业务策略', icon: 'settings', hint: '只读：由老板/决策配置' },
+    ],
     secondary: [
-      { id: 'policy', label: '策略配置', icon: 'settings', hint: 'SLA 与风险准入' },
-      { id: 'data', label: '数据接入', icon: 'layers', hint: '只读查看已导入数据集' },
-      { id: 'agents', label: 'Agent 中心', icon: 'chat' },
       { id: 'audit', label: '审计日志', icon: 'approvals' },
       { id: 'more', label: '连接器', icon: 'server' },
     ],
@@ -83,6 +81,7 @@ export const pageLabels: Record<Page, string> = {
   home: '工作台',
   policy: '策略配置',
   data: '数据接入',
+  access: '用户与权限',
   management: '管理总览',
   selection: '选品分析',
   listing: '商品上新',
@@ -104,6 +103,7 @@ export const pageDescriptions: Record<Page, string> = {
   home: '按当前岗位开始工作',
   policy: '组织级 Case SLA 与选品风险准入规则',
   data: '真实 CSV 上传 → 字段映射 → 逐行校验 → 数据集 → 选品',
+  access: '管理员管理角色权限与用户目录；权限由服务端实时执行',
   management: '全局进度、审批、交接待办和催办',
   selection: '资料 → 选品结论 → 证据',
   listing: '选品结论 → 上新清单 → 内容与合规',
@@ -125,6 +125,7 @@ export const pageIcons: Record<Page, IconName> = {
   home: 'workbench',
   policy: 'settings',
   data: 'layers',
+  access: 'approvals',
   management: 'management',
   selection: 'selection',
   listing: 'listing',

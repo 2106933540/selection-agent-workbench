@@ -66,8 +66,7 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
         "connector:read",
         "audit:read",
         "workspace:read",
-        "market:run",
-        "review:run",
+        "policy:manage",
     }),
     "admin": frozenset({
         "management:read_all",
@@ -82,7 +81,15 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
         "connector:manage",
         "connector:read",
         "pack:manage",
+        "data:manage",
+        "user:manage",
     }),
+}
+ROLE_CORE_PERMISSIONS: dict[str, frozenset[str]] = {
+    "admin": frozenset({"audit:read", "config:manage", "data:manage", "user:manage"}),
+    "manager": frozenset({"approval:decide", "approval:read_all", "management:read_all", "policy:manage"}),
+    "operator": frozenset({"selection:confirm", "selection:run", "workspace:write"}),
+    "listing": frozenset({"listing:prepare", "listing:submit", "workspace:write"}),
 }
 
 # 本地演示账号。上线前必须替换为组织身份系统，且不要在生产环境启用这些口令。
@@ -98,8 +105,8 @@ DEMO_USERS: tuple[dict[str, str], ...] = (
 ROLE_LABELS = {
     "operator": "运营",
     "listing": "上新专员",
-    "manager": "主决策",
-    "admin": "管理员",
+    "manager": "老板 / 决策",
+    "admin": "系统管理员",
 }
 
 
@@ -139,16 +146,37 @@ def authenticate(username: str, password: str) -> dict[str, Any] | None:
     return public_user(account)
 
 
+def effective_permissions(role: str, org: str = "demo") -> list[str]:
+    """Apply saved organization overrides while keeping the role's core safe."""
+    base = set(ROLE_PERMISSIONS.get(role, frozenset()))
+    if not base:
+        return []
+    try:
+        from app.platform_db import RolePermission, session_scope
+
+        with session_scope() as db:
+            row = db.query(RolePermission).filter(RolePermission.org_id == org, RolePermission.role == role).first()
+            if row:
+                saved = json.loads(row.permissions_json or "[]")
+                if isinstance(saved, list):
+                    base = set(saved)
+    except Exception:
+        pass
+    base |= set(ROLE_CORE_PERMISSIONS.get(role, frozenset()))
+    return sorted(base)
+
+
 def public_user(account: dict[str, str]) -> dict[str, Any]:
     role = account["role"]
+    org = account.get("org", "demo")
     return {
         "id": account["id"],
         "username": account["username"],
         "name": account["name"],
         "role": role,
         "role_label": ROLE_LABELS.get(role, role),
-        "permissions": sorted(ROLE_PERMISSIONS.get(role, frozenset())),
-        "scope": {"org": account.get("org", "demo"), "team": account.get("team", ""), "packs": ["*"], "categories": ["*"], "channels": ["*"]},
+        "permissions": effective_permissions(role, org),
+        "scope": {"org": org, "team": account.get("team", ""), "packs": ["*"], "categories": ["*"], "channels": ["*"]},
     }
 
 

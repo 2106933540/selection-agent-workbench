@@ -58,6 +58,7 @@ export default function DataPage({ user, packId, onOpenCase }: Props) {
   const [startingId, setStartingId] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
   const canRun = user.permissions.includes('selection:run')
+  const canManageData = user.permissions.includes('data:manage')
 
   const load = async () => {
     setLoading(true)
@@ -159,9 +160,9 @@ export default function DataPage({ user, packId, onOpenCase }: Props) {
 
     <Alert type="info" showIcon message="导入不会把错误行带入模型：先看原始表头与字段映射，再看逐行错误，最后只导入有效行。缺字段、非法数字、成本高于售价、重复 SKU 都会被标出。" />
 
-    {!canRun && <Alert type="warning" showIcon message="当前岗位没有 selection:run 权限，只能查看已导入数据集，不能上传或发起选品。" />}
+    {!canManageData && <Alert type="warning" showIcon message="数据上传、导入和版本重导由系统管理员统一管理；你可以查看已校验数据集并发起选品，但不能修改共享数据目录。" />}
 
-    {canRun && <Card className="ops-panel data-import-card" size="small" title={<span className="data-card-title"><AppIcon name="layers" size={16} />导入真实 CSV</span>} extra={<><a href={`/api/data-imports/template.csv?kind=${kind}`} download>下载 CSV 模板</a><span className="data-sep">·</span><span>当前行业包：{packId}</span></>}>
+    {canManageData && <Card className="ops-panel data-import-card" size="small" title={<span className="data-card-title"><AppIcon name="layers" size={16} />导入真实 CSV</span>} extra={<><a href={`/api/data-imports/template.csv?kind=${kind}`} download>下载 CSV 模板</a><span className="data-sep">·</span><span>当前行业包：{packId}</span></>}>
       <input ref={fileRef} type="file" accept=".csv,text/csv" hidden onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; void chooseFile(file) }} />
       {familyId && <Alert className="data-family-note" type="info" showIcon message={`正在为同一数据集家族导入新版本；已有 Case 仍引用原版本。`} closable onClose={() => setFamilyId('')} />}
       {!preview ? <div className="data-drop">
@@ -197,7 +198,7 @@ export default function DataPage({ user, packId, onOpenCase }: Props) {
       </>}
     </Card>}
 
-    <Card className="ops-panel" size="small" title={<span className="data-card-title"><AppIcon name="tasks" size={16} />已导入数据集</span>} extra={<><Button size="small" type="primary" onClick={() => { setComposeIds(datasets.filter(item => item.kind === 'product' && item.is_latest).slice(0, 1).map(item => item.id)); setComposeOpen(true) }}>组合选品（多数据集）</Button><Button size="small" onClick={() => void load()}>刷新</Button></>}>
+    <Card className="ops-panel" size="small" title={<span className="data-card-title"><AppIcon name="tasks" size={16} />已导入数据集</span>} extra={<>{canRun && <Button size="small" type="primary" onClick={() => { setComposeIds(datasets.filter(item => item.kind === 'product' && item.is_latest).slice(0, 1).map(item => item.id)); setComposeOpen(true) }}>组合选品（多数据集）</Button>}<Button size="small" onClick={() => void load()}>刷新</Button></>}>
       {loading ? <Skeleton active paragraph={{ rows: 4 }} /> : datasets.length ? <div className="data-table-wrap"><table className="data-table"><thead><tr><th>数据集 / 文件</th><th>有效 / 总行</th><th>质量</th><th>错误</th><th>导入</th><th /></tr></thead><tbody>{datasets.map(item => <tr key={item.id}>
         <td><div className="data-name"><b>{item.name} <Tag>{item.kind_label}</Tag> <Tag color={item.is_latest ? 'blue' : 'default'}>v{item.version}{item.is_latest ? ' 最新' : ''}</Tag></b><small>{item.id} · {item.file_name} · {item.lineage_id}</small></div></td>
         <td><b>{item.valid_count}</b> / {item.row_count}</td>
@@ -210,7 +211,7 @@ export default function DataPage({ user, packId, onOpenCase }: Props) {
 
     <Drawer open={Boolean(detail) || detailLoading} onClose={() => { setDetail(null); setDetailLoading(false) }} width={760} title="数据集详情">
       {detailLoading || !detail ? <Skeleton active paragraph={{ rows: 8 }} /> : <>
-        <div className="data-detail-head"><div><span className="case-eyebrow">DATASET · {detail.id}</span><h2>{detail.name}</h2><p>{detail.kind_label} · v{detail.version} · {detail.file_name} · {detail.valid_count} 条有效数据 / {detail.row_count} 行 · 质量 {detail.quality_score.toFixed(1)}%</p></div><div className="data-detail-actions">{canRun && <Button type="primary" loading={startingId === detail.id} onClick={() => detail.kind === 'product' ? void startSelection(detail) : void startVoice(detail)}>{detail.kind === 'product' ? '用此数据集发起选品' : '发起客服归因'}</Button>}{canRun && <Button onClick={() => { setFamilyId(detail.lineage_id); setKind(detail.kind); setPreview(null); setValidation(null); setDetail(null); message.info('已切换为导入新版本，请在页面顶部选择 CSV') }}>导入新版本</Button>}</div></div>
+        <div className="data-detail-head"><div><span className="case-eyebrow">DATASET · {detail.id}</span><h2>{detail.name}</h2><p>{detail.kind_label} · v{detail.version} · {detail.file_name} · {detail.valid_count} 条有效数据 / {detail.row_count} 行 · 质量 {detail.quality_score.toFixed(1)}%</p></div><div className="data-detail-actions">{canRun && <Button type="primary" loading={startingId === detail.id} onClick={() => detail.kind === 'product' ? void startSelection(detail) : void startVoice(detail)}>{detail.kind === 'product' ? '用此数据集发起选品' : '发起客服归因'}</Button>}{canManageData && <Button onClick={() => { setFamilyId(detail.lineage_id); setKind(detail.kind); setPreview(null); setValidation(null); setDetail(null); message.info('已切换为导入新版本，请在页面顶部选择 CSV') }}>导入新版本</Button>}</div></div>
         <Card size="small" title="有效数据预览" className="data-detail-card"><div className="data-preview-wrap"><table className="data-preview-table">{detail.kind === 'product' ? <><thead><tr><th>原始行</th><th>SKU</th><th>商品</th><th>类目</th><th>售价</th><th>成本</th><th>渠道</th><th>月销</th></tr></thead><tbody>{detail.rows.slice(0, 10).map(row => <tr key={row.sku}><td>{row.source_row || '—'}</td><td>{row.sku}</td><td>{row.product_name}</td><td>{row.category}</td><td>{row.price}</td><td>{row.cost}</td><td>{row.channel}</td><td>{row.monthly_sales ?? '—'}</td></tr>)}</tbody></> : <><thead><tr><th>原始行</th><th>反馈 ID</th><th>SKU</th><th>评分 / 退货数</th><th>平台</th><th>文本</th></tr></thead><tbody>{detail.rows.slice(0, 10).map(row => <tr key={row.feedback_id}><td>{row.source_row || '—'}</td><td>{row.feedback_id}</td><td>{row.sku || '—'}</td><td>{row.rating ?? row.return_count ?? '—'}</td><td>{row.channel || '—'}</td><td>{row.text}</td></tr>)}</tbody></>}</table></div></Card>
         {detail.errors.length > 0 && <Card size="small" title={`导入时隔离的错误（${detail.errors.length}）`} className="data-detail-card"><div className="data-error-panel"><div>{detail.errors.slice(0, 20).map((item, index) => <div className="data-error-line" key={index}><Tag color="red">{item.row ? `第 ${item.row} 行` : '映射'}</Tag><code>{item.field}</code><span>{item.message}</span></div>)}</div></div></Card>}
         <Card size="small" title="选品资料" className="data-detail-card"><p className="wb-note">导入时已生成标准化价格表与供应商报价，现有选品 Agent 读取这两个文件；数据来源会写入 workflow 和 Case。</p>{detail.selection_files.map(name => <div className="data-file-chip" key={name}><AppIcon name="clip" size={14} />{name}</div>)}</Card>

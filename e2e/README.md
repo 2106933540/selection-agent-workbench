@@ -1,6 +1,6 @@
 # 浏览器级前端回归
 
-使用 Playwright（Python）对真实浏览器运行，当前 25 个回归场景覆盖：
+使用 Playwright（Python）对真实浏览器运行，当前 27 个回归场景覆盖：
 
 - 登录页的六类演示岗位与主题切换持久化
 - 运营岗位进入受限工作台
@@ -67,3 +67,4 @@ python -m pytest e2e -q
 `.github/workflows/ci.yml` 的 `browser` job 会构建前端、启动预览和后端，安装 Playwright Chromium，然后运行这一组测试。
 
 > 浏览器测试依赖平台库：后端启动时开发环境会自动建表；生产/CI 请先执行 `python -m alembic upgrade head`。
+- 管理员登录默认数据治理入口，可查看角色权限矩阵；老板不再出现 AI 助理/上线复盘/数据接入，管理业务策略

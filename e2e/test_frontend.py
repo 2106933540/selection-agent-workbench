@@ -111,7 +111,7 @@ def test_manager_can_open_audit_log(page: Page) -> None:
     expect(page.get_by_text("管理总览", exact=True).first).to_be_visible(timeout=20_000)
     page.get_by_role("button", name=re.compile("审计日志")).click()
     expect(page.get_by_text("最近动作", exact=True)).to_be_visible(timeout=20_000)
-    expect(page.get_by_text("按组织隔离 · 仅主决策和管理员可读", exact=False)).to_be_visible()
+    expect(page.get_by_text("按组织隔离 · 仅老板/决策和管理员可读", exact=False)).to_be_visible()
 
 
 def test_manager_overview_cards_and_lazy_views(page: Page) -> None:
@@ -609,7 +609,7 @@ def test_mention_notification_opens_the_case_detail(page: Page) -> None:
     expect(page.locator(".case-detail-head h2")).to_contain_text("SKU-A", timeout=20_000)
     expect(page.locator(".case-detail-head h2")).to_contain_text("轻薄短款羽绒服")
 
-def test_admin_policy_page_updates_org_sla_and_risk_rules(page: Page) -> None:
+def test_boss_policy_page_updates_org_sla_and_risk_rules(page: Page) -> None:
     policy = {"org_id": "demo", "operator_sla_hours": 12, "manager_sla_hours": 24, "listing_sla_hours": 24, "min_gross_margin": 0.30, "max_risk_total": 3, "updated_by": "", "updated_at": ""}
     bodies = []
 
@@ -620,13 +620,13 @@ def test_admin_policy_page_updates_org_sla_and_risk_rules(page: Page) -> None:
         body = json.loads(route.request.post_data or "{}")
         bodies.append(body)
         policy.update(body)
-        policy["updated_by"] = "管理员"
+        policy["updated_by"] = "主决策-王总"
         policy["updated_at"] = "2026-12-24T19:00:00+00:00"
         route.fulfill(status=200, content_type="application/json", body=json.dumps({"policy": policy}, ensure_ascii=False))
 
     page.route("**/api/policies/case", lambda route: put_policy(route) if route.request.method == "PUT" else get_policy(route))
-    sign_in(page, "管理员")
-    page.get_by_role("button", name=re.compile("策略配置")).click()
+    sign_in(page, "主决策-王总")
+    page.get_by_role("button", name=re.compile("业务策略")).click()
     expect(page.locator(".wb-policy-page")).to_be_visible(timeout=20_000)
     expect(page.locator("#policy-operator-sla")).to_have_value("12")
     page.locator("#policy-operator-sla").fill("4")
@@ -680,7 +680,7 @@ def test_real_csv_upload_mapping_error_preview_import_and_case_provenance(page: 
     datasets = []
     import_bodies = []
     preview = {"upload_id": "a" * 32, "file_name": "winter_products_upload.csv", "pack_id": "apparel", "headers": headers, "sample_rows": [["WF-2601", "轻量短款羽绒服"]], "mapping": mapping, "fields": fields, "required_fields": ["sku", "product_name", "price", "cost", "category", "channel", "supplier", "lead_time_days"], "kind": "product", "kind_label": "商品主数据", "missing_required": [], "mapping_errors": [], "row_count": 3, "valid_count": 2, "invalid_count": 1, "error_count": 1, "quality_score": 66.7, "errors": [error], "preview": [{"row": 2, "status": "valid", "values": {"sku": "WF-2601", "product_name": "轻量短款羽绒服", "price": "399", "cost": "210"}, "errors": []}, {"row": 3, "status": "error", "values": {"sku": "WF-2602", "product_name": "加厚连帽羽绒服", "price": "599", "cost": ""}, "errors": [error]}, {"row": 4, "status": "valid", "values": {"sku": "WF-2603", "product_name": "短款面包羽绒服", "price": "459", "cost": "240"}, "errors": []}]}
-    dataset = {"id": "ds_e2e_1", "name": "冬季试点真实数据", "pack_id": "apparel", "file_name": "winter_products_upload.csv", "row_count": 3, "valid_count": 2, "error_count": 1, "quality_score": 66.7, "created_by": "运营-小张", "created_at": "2026-12-24T19:20:00+00:00", "selection_files": ["dataset_ds_e2e_1_价格表.csv", "dataset_ds_e2e_1_供应商报价.csv"], "kind": "product", "kind_label": "商品主数据", "version": 1, "lineage_id": "ds_e2e_1", "is_latest": True}
+    dataset = {"id": "ds_e2e_1", "name": "冬季试点真实数据", "pack_id": "apparel", "file_name": "winter_products_upload.csv", "row_count": 3, "valid_count": 2, "error_count": 1, "quality_score": 66.7, "created_by": "管理员", "created_at": "2026-12-24T19:20:00+00:00", "selection_files": ["dataset_ds_e2e_1_价格表.csv", "dataset_ds_e2e_1_供应商报价.csv"], "kind": "product", "kind_label": "商品主数据", "version": 1, "lineage_id": "ds_e2e_1", "is_latest": True}
     summary = {**_case_summary("selection_dataset_case"), "dataset_id": "ds_e2e_1", "dataset_name": "冬季试点真实数据", "dataset": {"id": "ds_e2e_1", "name": "冬季试点真实数据", "row_count": 3, "valid_count": 2, "quality_score": 66.7, "file_name": "winter_products_upload.csv"}}
     detail = {**summary, "handoff": None, "handoffs": [], "approvals": [], "timeline": [], "comments": [], "reminders": [], "evidence": [], "workflows": []}
     selection_task = {"id": "task_dataset_1", "status": "waiting_confirmation", "workflow_id": "selection_dataset_case", "message": "选品任务已执行"}
@@ -704,9 +704,10 @@ def test_real_csv_upload_mapping_error_preview_import_and_case_provenance(page: 
     page.route("**/api/cases?scope=*", lambda route: route.fulfill(status=200, content_type="application/json", body=json.dumps({"cases": [summary], "summary": {"mine": 1, "overdue": 0, "open": 1, "completed": 0, "total": 1}, "role": "operator", "scope": "all"}, ensure_ascii=False)))
     page.route("**/api/cases/selection_dataset_case", lambda route: route.fulfill(status=200, content_type="application/json", body=json.dumps(detail, ensure_ascii=False)))
     page.route("**/api/cases/mentionable-users", lambda route: route.fulfill(status=200, content_type="application/json", body='{"users": []}'))
-    sign_in(page, "运营-小张")
+    sign_in(page, "管理员")
     page.get_by_role("button", name=re.compile("数据接入")).click()
     expect(page.locator(".wb-data-page")).to_be_visible(timeout=20_000)
+    expect(page.locator(".data-import-card")).to_be_visible()
     page.locator(".data-import-card input[type=file]").set_input_files({"name": "winter_products_upload.csv", "mimeType": "text/csv", "buffer": "sku,商品名称\nWF-2601,轻量短款羽绒服\n".encode("utf-8")})
     expect(page.locator(".data-mapping")).to_be_visible(timeout=20_000)
     expect(page.locator(".data-error-panel")).to_contain_text("成本价不能为空")
@@ -716,9 +717,37 @@ def test_real_csv_upload_mapping_error_preview_import_and_case_provenance(page: 
     page.get_by_role("button", name="导入 2 条有效数据", exact=True).click()
     expect(page.get_by_text("已导入「冬季试点真实数据」，2 条有效数据可用于选品", exact=False)).to_be_visible(timeout=20_000)
     expect(page.locator(".data-table tbody tr")).to_have_count(1)
+    expect(page.get_by_role("button", name="发起选品", exact=True)).to_have_count(0)
+    page.context.clear_cookies()
+    sign_in(page, "运营-小张")
+    page.get_by_role("button", name=re.compile("数据目录")).click()
+    expect(page.locator(".wb-data-page")).to_be_visible(timeout=20_000)
+    expect(page.locator(".data-import-card")).to_have_count(0)
     page.get_by_role("button", name="发起选品", exact=True).click()
     expect(page.locator(".ant-modal-title")).to_contain_text("组合数据集发起选品")
     page.get_by_role("button", name="用所选数据集发起选品", exact=True).click()
     expect(page.locator(".case-dataset-card")).to_contain_text("冬季试点真实数据", timeout=20_000)
     expect(page.locator(".case-dataset-card")).to_contain_text("66.7%")
     assert import_bodies and import_bodies[-1]["name"] == "冬季试点真实数据" and import_bodies[-1]["mapping"]["cost"] == "成本价"
+
+def test_admin_lands_on_data_governance_with_access_matrix_and_no_business_nav(page: Page) -> None:
+    sign_in(page, "管理员")
+    expect(page.locator(".wb-data-page")).to_be_visible(timeout=20_000)
+    expect(page.locator(".data-import-card")).to_be_visible()
+    expect(page.get_by_role("button", name="我的工作", exact=True)).to_have_count(0)
+    expect(page.get_by_role("button", name=re.compile("AI 助理"))).to_have_count(0)
+    page.get_by_role("button", name=re.compile("^用户与权限")).click()
+    expect(page.get_by_role("heading", name="用户与权限", exact=True)).to_be_visible(timeout=20_000)
+    expect(page.locator(".access-role")).to_have_count(4)
+    expect(page.locator(".access-permission").first).to_be_visible(timeout=20_000)
+    expect(page.locator(".access-permission.core").first).to_be_visible()
+
+
+def test_boss_navigation_is_oversight_only_and_has_policy_editing(page: Page) -> None:
+    sign_in(page, "主决策-王总")
+    expect(page.get_by_role("heading", name="我的工作")).to_be_visible(timeout=20_000)
+    expect(page.get_by_role("button", name=re.compile("^审批"))).to_be_visible()
+    expect(page.get_by_role("button", name=re.compile("^业务策略"))).to_be_visible()
+    expect(page.get_by_role("button", name=re.compile("AI 助理"))).to_have_count(0)
+    expect(page.get_by_role("button", name=re.compile("上线复盘"))).to_have_count(0)
+    expect(page.get_by_role("button", name=re.compile("数据接入"))).to_have_count(0)

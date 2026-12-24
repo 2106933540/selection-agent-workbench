@@ -23,7 +23,7 @@ def test_alembic_upgrade_creates_platform_schema(tmp_path, monkeypatch):
     cfg = Config("alembic.ini")
     command.upgrade(cfg, "head")
     tables = set(inspect(platform_db.get_engine()).get_table_names())
-    assert {"audit_logs", "background_jobs", "copilot_threads", "copilot_messages", "scheduler_leases", "eval_runs", "workflows", "workflow_steps", "workflow_events", "artifacts", "evidence", "approvals", "handoffs", "reminders", "workspace_meta", "products", "materials", "tasks", "agent_runs", "feedback", "competitor_snapshots", "assistant_tasks", "case_comments", "case_policies", "imported_datasets"} <= tables
+    assert {"audit_logs", "background_jobs", "copilot_threads", "copilot_messages", "scheduler_leases", "eval_runs", "workflows", "workflow_steps", "workflow_events", "artifacts", "evidence", "approvals", "handoffs", "reminders", "workspace_meta", "products", "materials", "tasks", "agent_runs", "feedback", "competitor_snapshots", "assistant_tasks", "case_comments", "case_policies", "imported_datasets", "role_permissions"} <= tables
     platform_db.reset_engine()
 
 

@@ -24,6 +24,7 @@ from app.assistant import router as assistant_router
 from app.auth_router import router as auth_router
 from app.cases_router import router as cases_router
 from app.dataset_router import router as dataset_router
+from app.access_router import router as access_router
 from app.policy_router import router as policy_router
 from app.agents_router import router as agents_router
 from app.audit_router import router as audit_router
@@ -103,6 +104,7 @@ app.add_middleware(
 app.include_router(auth_router)
 app.include_router(cases_router)
 app.include_router(dataset_router)
+app.include_router(access_router)
 app.include_router(policy_router)
 app.include_router(assistant_router)
 app.include_router(agents_router)

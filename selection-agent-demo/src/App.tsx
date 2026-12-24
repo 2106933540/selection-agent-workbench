@@ -29,6 +29,7 @@ const AutomationPage = lazy(() => import('./AutomationPage'))
 const CaseWorkbenchPage = lazy(() => import('./CaseWorkbenchPage'))
 const PolicyPage = lazy(() => import('./PolicyPage'))
 const DataPage = lazy(() => import('./DataPage'))
+const AccessPage = lazy(() => import('./AccessPage'))
 import { agents, roleNavigation, tabItems, pageLabels, pageDescriptions, pageIcons, ROLE_CARDS, type Domain, type Page, type Tab } from './appConfig'
 import { acceptHandoff, ackReminder, createReminder, fetchHandoffs, fetchManagementOverview, fetchMyReminders, fetchTeam, reassignHandoff, runEscalation, sendManagementChat, setHandoffPriority, type Handoff, type ManagementOverview, type Reminder, type TeamMember } from './managementApi'
 import { confirmSelection, controlWorkflow, decideApproval, decideApprovalBatch, fetchApprovals, fetchWorkflow, fetchWorkflows, importSelectionWorkflow, runPostLaunchReview, type ApprovalItem, type ReviewResult, type WorkflowRecord, type WorkflowSummary } from './workflowApi'
@@ -127,7 +128,7 @@ function isDefaultThreadTitle(title: string): boolean {
 }
 
 export default function App({ user, onLogout }: { user: AuthUser; onLogout: () => Promise<void> }) {
-  const [page, setPage] = useState<Page>('cases')
+  const [page, setPage] = useState<Page>(() => user.role === 'admin' ? 'data' : 'cases')
   const [assistantSettingsRequest, setAssistantSettingsRequest] = useState(false)
   const [notificationOpen, setNotificationOpen] = useState(false)
   const [notificationLoading, setNotificationLoading] = useState(false)
@@ -2190,6 +2191,7 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
     : page === 'assistant' ? renderAssistant()
     : page === 'data' ? <Suspense fallback={<div className="wb-page-stack"><Card className="ops-panel" size="small"><Skeleton active paragraph={{ rows: 8 }} /></Card></div>}><DataPage user={user} packId={packId} onOpenCase={openCaseFromNotification} /></Suspense>
     : page === 'policy' ? <Suspense fallback={<div className="wb-page-stack"><Card className="ops-panel" size="small"><Skeleton active paragraph={{ rows: 8 }} /></Card></div>}><PolicyPage user={user} /></Suspense>
+    : page === 'access' ? <Suspense fallback={<div className="wb-page-stack"><Card className="ops-panel" size="small"><Skeleton active paragraph={{ rows: 8 }} /></Card></div>}><AccessPage user={user} /></Suspense>
     : page === 'cases' ? <Suspense fallback={<div className="wb-page-stack"><Card className="ops-panel" size="small"><Skeleton active paragraph={{ rows: 8 }} /></Card></div>}><CaseWorkbenchPage user={user} onNavigate={openPage} onOpenWorkflow={id => void openWorkflowDetail(id)} onStartListing={handoff => startListingFromHandoff(handoff as Handoff)} focusCaseId={focusCaseId} onFocusHandled={() => setFocusCaseId('')} /></Suspense>
     : page === 'voice' ? <div className="wb-page-stack">{renderFeedbackCard()}{renderConversation()}</div>
     : isConversationPage ? renderConversation()

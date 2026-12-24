@@ -85,7 +85,7 @@ export default function AuditPage() {
       </div>
     </Card>
 
-    <Card className="ops-panel" size="small" title="最近动作" extra={<span className="wb-note">按组织隔离 · 仅主决策和管理员可读</span>}>
+    <Card className="ops-panel" size="small" title="最近动作" extra={<span className="wb-note">按组织隔离 · 仅老板/决策和管理员可读</span>}>
       <Table<AuditLog>
         size="small"
         rowKey="id"

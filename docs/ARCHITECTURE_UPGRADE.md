@@ -242,11 +242,19 @@ OTEL_EXPORTER_OTLP_ENDPOINT=
 - 血缘：有效行保留 `source_row`；`lineage_metrics` 为毛利率给出公式、源数据集/版本、原始行号、售价、成本与计算值，Case 详情可点击“追溯原始行”；报告缺少毛利率时从已校验数据集回退。
 - 行业包策略：商品主数据必填字段为 base + 行业包追加，服装加入类目/平台/供应商/交期；美妆与 3C 追加合规报告，3C 追加起订量；`requirements`/预览返回字段策略，缺失必填映射阻止导入。
 
+## 13. 角色边界与数据/审批权治理
+
+- 角色定位：`admin` 系统管理员只治理数据、权限、连接器、审计和系统配置；`manager`（老板/决策）统筹审批、催办、改派和业务策略；`operator`、`listing` 分别负责运营/上新内容。管理员的默认入口是数据接入，不再显示“我的工作/AI 助理/管理总览”；老板不显示 AI 助理、上线复盘、数据接入。
+- 数据治理：CSV 预览/校验/导入/重导/反馈数据集管理需要 `data:manage`；管理员拥有该权限，运营/上新只消费已校验的共享数据并发起选品/客服归因（`selection:run` / `workspace:write`）。后端仍为每条动作校验权限。
+- 策略归属：`policy:manage` 给老板/决策；管理员只有只读策略能力。`market:run` / `review:run` 从老板移除，内容执行由运营/上新承担。
+- 可编辑权限：新增 `role_permissions` 表与迁移 `a7c9e1d2f4b6`；`/api/access-control` 提供用户目录、角色边界、权限矩阵；管理员可按角色移除可选权限，角色核心（数据/权限管理、最终审批、选品运行/确认、上新提交）不可移除，超出默认职责边界的授予被 422 拒绝。修改写入审计，立即作用于后续请求。
+- 成员目录：当前读取组织身份目录/本地演示账号，作为治理入口；真正的用户创建/停用与 SSO 组织同步仍应由身份提供商负责（不在本轮本地账号表范围内）。
+
 ## 验证
 
 ```text
-backend pytest：217 passed
-browser Playwright：25 passed
+backend pytest：219 passed
+browser Playwright：27 passed
 frontend tsc -b：通过
 frontend vite build：通过
 Alembic upgrade head：通过

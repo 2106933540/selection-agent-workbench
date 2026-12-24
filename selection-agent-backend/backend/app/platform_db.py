@@ -151,6 +151,17 @@ class ImportedDataset(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, index=True)
 
 
+class RolePermission(Base):
+    """Organization-level overrides on top of the safe role defaults."""
+
+    __tablename__ = "role_permissions"
+    org_id: Mapped[str] = mapped_column(String(64), primary_key=True, default="demo")
+    role: Mapped[str] = mapped_column(String(32), primary_key=True)
+    permissions_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    updated_by: Mapped[str] = mapped_column(String(120), nullable=False, default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now)
+
+
 class CaseComment(Base):
     """Persisted team comments on a business case (selection root workflow)."""
 

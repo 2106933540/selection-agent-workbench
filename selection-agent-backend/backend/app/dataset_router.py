@@ -40,7 +40,7 @@ def list_imported_datasets(user: dict[str, Any] = Depends(get_current_user)) -> 
 
 
 @router.post("/preview")
-async def preview_csv(file: UploadFile = File(...), pack_id: str | None = Form(None), kind: str = Form("product"), user: dict[str, Any] = Depends(require_permission("selection:run"))) -> dict[str, Any]:
+async def preview_csv(file: UploadFile = File(...), pack_id: str | None = Form(None), kind: str = Form("product"), user: dict[str, Any] = Depends(require_permission("data:manage"))) -> dict[str, Any]:
     if not file.filename:
         raise HTTPException(status_code=400, detail="文件名为空")
     content = await file.read()
@@ -51,7 +51,7 @@ async def preview_csv(file: UploadFile = File(...), pack_id: str | None = Form(N
 
 
 @router.post("/{upload_id}/validate")
-def validate_mapping(upload_id: str, payload: DatasetMapping, user: dict[str, Any] = Depends(require_permission("selection:run"))) -> dict[str, Any]:
+def validate_mapping(upload_id: str, payload: DatasetMapping, user: dict[str, Any] = Depends(require_permission("data:manage"))) -> dict[str, Any]:
     try:
         return dataset_service.validate_upload(upload_id, payload.mapping)
     except ValueError as exc:
@@ -59,7 +59,7 @@ def validate_mapping(upload_id: str, payload: DatasetMapping, user: dict[str, An
 
 
 @router.post("")
-def import_dataset(payload: DatasetImport, user: dict[str, Any] = Depends(require_permission("selection:run"))) -> dict[str, Any]:
+def import_dataset(payload: DatasetImport, user: dict[str, Any] = Depends(require_permission("data:manage"))) -> dict[str, Any]:
     try:
         dataset = dataset_service.import_upload(payload.upload_id, payload.name, payload.mapping, user, payload.family_id)
     except ValueError as exc:
@@ -137,7 +137,7 @@ def start_selection(dataset_id: str, user: dict[str, Any] = Depends(require_perm
 
 
 @router.post("/{dataset_id}/voice")
-def start_voice(dataset_id: str, user: dict[str, Any] = Depends(require_permission("workspace:read"))) -> dict[str, Any]:
+def start_voice(dataset_id: str, user: dict[str, Any] = Depends(require_permission("workspace:write"))) -> dict[str, Any]:
     org = _org(user)
     dataset = dataset_service.get_dataset(org, dataset_id)
     if not dataset:

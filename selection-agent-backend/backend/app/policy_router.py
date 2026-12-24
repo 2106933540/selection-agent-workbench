@@ -29,7 +29,7 @@ def get_case_policy(user: dict[str, Any] = Depends(get_current_user)) -> dict[st
 
 
 @router.put("/case")
-def update_case_policy(payload: CasePolicyUpdate, user: dict[str, Any] = Depends(require_permission("config:manage"))) -> dict[str, Any]:
+def update_case_policy(payload: CasePolicyUpdate, user: dict[str, Any] = Depends(require_permission("policy:manage"))) -> dict[str, Any]:
     org = str((user.get("scope") or {}).get("org") or "demo")
     policy = case_policy.update_policy(org, payload.model_dump(), user)
     record_audit("case.policy.update", user=user, resource_type="case_policy", resource_id=org, detail={"policy": {key: policy[key] for key in case_policy.DEFAULT_POLICY}})

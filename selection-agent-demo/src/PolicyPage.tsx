@@ -16,7 +16,7 @@ export default function PolicyPage({ user }: Props) {
   const [maxRisk, setMaxRisk] = useState(3)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
-  const canManage = user.permissions.includes('config:manage')
+  const canManage = user.permissions.includes('policy:manage')
 
   const adopt = (value: CasePolicy) => {
     setPolicy(value)
@@ -48,7 +48,7 @@ export default function PolicyPage({ user }: Props) {
         <span className="case-eyebrow">BUSINESS RULES</span>
         <p><b>可复用业务规则</b>：组织内所有 Case 使用同一套 SLA 和选品风险基线；策略例外不会绕过人工审批。</p>
       </div>
-      <Tag color={canManage ? 'blue' : 'default'}>{canManage ? '管理员可编辑' : '只读'}</Tag>
+      <Tag color={canManage ? 'blue' : 'default'}>{canManage ? '决策人可编辑' : '只读'}</Tag>
     </div>
 
     <Alert className="policy-note" type="info" showIcon message="规则只影响 Case 的 SLA、风险检查和特批说明要求，不会自动审批、发布或修改历史决定。历史决定保留当时的意见与审计。" />

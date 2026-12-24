@@ -137,3 +137,56 @@ def test_management_agent_chat_uses_overview(monkeypatch):
     response = manager.post("/api/management/agent/chat", json={"message": "现在有哪些需要我拍板的事项？"})
     assert response.status_code == 200
     assert response.json()["answer"]
+
+def test_admin_is_data_and_access_governance_not_a_business_operator(monkeypatch):
+    monkeypatch.setattr(settings, "auth_disabled", False)
+    admin = _client("admin")
+    me = admin.get("/api/auth/me").json()["user"]
+    assert {"data:manage", "user:manage"} <= set(me["permissions"])
+    assert "selection:run" not in me["permissions"] and "approval:decide" not in me["permissions"]
+    assert "config:manage" in me["permissions"] and "policy:manage" not in me["permissions"]
+    csv = "sku,商品名称,活动价,成本价\nA-1,管理员上传的商品,99,50\n"
+    preview = admin.post("/api/data-imports/preview", files={"file": ("admin.csv", csv.encode(), "text/csv")}, data={"pack_id": "general"})
+    assert preview.status_code == 200
+    operator = _client("operator")
+    denied = operator.post("/api/data-imports/preview", files={"file": ("operator.csv", csv.encode(), "text/csv")}, data={"pack_id": "general"})
+    assert denied.status_code == 403
+    assert admin.post("/api/data-imports/selection", json={"dataset_ids": ["not-exist"]}).status_code == 403
+    policy = admin.get("/api/policies/case").json()["policy"]
+    payload = {key: policy[key] for key in ("operator_sla_hours", "manager_sla_hours", "listing_sla_hours", "min_gross_margin", "max_risk_total")}
+    assert admin.put("/api/policies/case", json=payload).status_code == 403
+    manager = _client("manager")
+    manager_me = manager.get("/api/auth/me").json()["user"]
+    assert {"approval:decide", "policy:manage"} <= set(manager_me["permissions"])
+    assert not {"market:run", "review:run", "selection:run", "data:manage"} & set(manager_me["permissions"])
+    assert manager.put("/api/policies/case", json=payload).status_code == 200
+
+
+def test_admin_can_edit_role_permissions_within_boundary_and_core_is_protected(monkeypatch):
+    monkeypatch.setattr(settings, "auth_disabled", False)
+    admin = _client("admin")
+    operator = _client("operator")
+    assert operator.get("/api/access-control").status_code == 403
+    view = admin.get("/api/access-control")
+    assert view.status_code == 200
+    roles = {item["role"]: item for item in view.json()["roles"]}
+    assert roles["admin"]["core_permissions"] == ["audit:read", "config:manage", "data:manage", "user:manage"]
+    assert {"approval:decide", "policy:manage"} <= set(roles["manager"]["allowed_permissions"])
+    assert not ({"market:run", "review:run", "selection:run", "data:manage"} & set(roles["manager"]["allowed_permissions"]))
+    assert "market:run" in roles["operator"]["allowed_permissions"]
+    before = roles["listing"]["permissions"]
+    admin_before = roles["admin"]["permissions"]
+    try:
+        without_read = [item for item in before if item != "workspace:read"]
+        changed = admin.put("/api/access-control/roles/listing", json={"permissions": without_read})
+        assert changed.status_code == 200
+        assert "workspace:read" not in next(item for item in changed.json()["roles"] if item["role"] == "listing")["permissions"]
+        assert "workspace:read" not in _client("listing").get("/api/auth/me").json()["user"]["permissions"]
+        escalated = admin.put("/api/access-control/roles/operator", json={"permissions": ["approval:decide", "selection:run"]})
+        assert escalated.status_code == 422
+        core_kept = admin.put("/api/access-control/roles/admin", json={"permissions": ["audit:read"]})
+        assert core_kept.status_code == 200
+        assert {"data:manage", "user:manage", "config:manage"} <= set(next(item for item in core_kept.json()["roles"] if item["role"] == "admin")["permissions"])
+    finally:
+        admin.put("/api/access-control/roles/listing", json={"permissions": before})
+        admin.put("/api/access-control/roles/admin", json={"permissions": admin_before})
