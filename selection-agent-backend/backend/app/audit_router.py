@@ -7,7 +7,7 @@ from typing import Any
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
-from app.audit import delete_audit, query_audit, record_audit
+from app.audit import count_audit, delete_audit, query_audit, record_audit
 from app.auth import require_permission
 
 router = APIRouter(prefix="/api/audit", tags=["audit"])
@@ -33,7 +33,8 @@ def logs(
         resource_id=resource_id.strip(),
         limit=limit,
     )
-    return {"items": items, "total": len(items), "org_id": org_id}
+    total = count_audit(org_id=org_id, action=action.strip(), resource_type=resource_type.strip(), resource_id=resource_id.strip())
+    return {"items": items, "total": total, "returned": len(items), "limit": max(1, min(limit, 500)), "org_id": org_id}
 
 
 @router.post("/logs/batch-delete")

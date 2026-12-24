@@ -251,6 +251,8 @@ def test_only_admin_can_batch_delete_audit_logs_with_org_scope_and_tombstone(mon
     assert response.json()["deleted"] == 2 and response.json()["skipped"] == 1
     remaining = audit.query_audit(org_id="demo", action="test.audit_delete", limit=20)
     assert [item["id"] for item in remaining] == [ids[2]]
+    listed = admin.get("/api/audit/logs?action=test.audit_delete&limit=1").json()
+    assert listed["total"] == 1 and listed["returned"] == 1 and len(listed["items"]) == 1
     assert audit.query_audit(org_id="other-org", action="test.audit_delete", limit=20)
     tombstone = audit.query_audit(org_id="demo", action="audit.logs.batch_delete", limit=20)
     assert tombstone and tombstone[0]["detail"]["deleted"] == 2

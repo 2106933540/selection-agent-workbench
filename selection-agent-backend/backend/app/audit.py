@@ -99,3 +99,17 @@ def delete_audit(org_id: str, ids: list[str]) -> int:
     with session_scope() as db:
         result = db.execute(delete(AuditLog).where(AuditLog.org_id == org_id, AuditLog.id.in_(clean_ids)))
         return int(result.rowcount or 0)
+
+
+def count_audit(*, org_id: str, action: str = "", resource_type: str = "", resource_id: str = "") -> int:
+    from sqlalchemy import func, select
+
+    with session_scope() as db:
+        stmt = select(func.count()).select_from(AuditLog).where(AuditLog.org_id == org_id)
+        if action:
+            stmt = stmt.where(AuditLog.action == action)
+        if resource_type:
+            stmt = stmt.where(AuditLog.resource_type == resource_type)
+        if resource_id:
+            stmt = stmt.where(AuditLog.resource_id == resource_id)
+        return int(db.execute(stmt).scalar() or 0)

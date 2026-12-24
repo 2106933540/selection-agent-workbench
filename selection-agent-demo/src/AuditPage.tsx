@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Button, Card, Input, Popconfirm, Select, Table, Tag, message } from 'antd'
+import { Alert, Button, Card, Input, Popconfirm, Select, Table, Tag, message } from 'antd'
 import { deleteAuditLogs, fetchAuditLogs, type AuditLog } from './auditApi'
 import type { AuthUser } from './authApi'
 
@@ -41,14 +41,19 @@ export default function AuditPage({ user }: { user: AuthUser }) {
   const [resourceId, setResourceId] = useState('')
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [deleting, setDeleting] = useState(false)
+  const [total, setTotal] = useState(0)
+  const [deletionNotice, setDeletionNotice] = useState('')
   const canDelete = user.permissions.includes('audit:delete')
 
   const load = async (nextAction = action, nextResourceId = resourceId) => {
     setLoading(true)
     setError('')
+    setDeletionNotice('')
     try {
-      setLogs(await fetchAuditLogs({ action: nextAction, resource_id: nextResourceId, limit: 200 }))
+      const page = await fetchAuditLogs({ action: nextAction, resource_id: nextResourceId, limit: 500 })
+      setLogs(page.items); setTotal(page.total)
       setSelectedIds([])
+      return page.total
     } catch (err) {
       setError((err as Error).message)
       message.error((err as Error).message)
@@ -65,7 +70,8 @@ export default function AuditPage({ user }: { user: AuthUser }) {
       const result = await deleteAuditLogs(selectedIds)
       message.success(`已删除 ${result.deleted} 条审计日志${result.skipped ? `，${result.skipped} 条不存在或不属于当前组织` : ''}`)
       setSelectedIds([])
-      await load(action, resourceId)
+      const totalAfter = await load(action, resourceId)
+      setDeletionNotice(`已删除 ${result.deleted} 条日志${result.skipped ? `，跳过 ${result.skipped} 条` : ''}；当前筛选还剩 ${totalAfter} 条。更早的日志会向前补位，因此列表行数可能没变；删除动作本身已新增 1 条审计记录。`)
     } catch (err) { message.error((err as Error).message) }
     finally { setDeleting(false) }
   }
@@ -75,9 +81,11 @@ export default function AuditPage({ user }: { user: AuthUser }) {
       className="ops-panel"
       size="small"
       title="审计日志"
-      extra={<Tag>{logs.length} 条最近记录</Tag>}
+      extra={<Tag>共 {total} 条 · 当前显示最近 {logs.length} 条</Tag>}
     >
       <p className="wb-note">记录登录、Copilot 对话、审批、确认、交接和 SLA 动作；每条记录保留 request id，便于从日志追踪到请求、工具调用和最终动作。</p>
+      <p className="wb-note">为避免一次加载过多，这里只显示符合条件的最新 500 条；表头上方的总数是当前筛选下的完整数量。删除后更早的日志会向前补位，所以表格行数可能看起来没变，但总数会减少，并会显示下面的删除回执。</p>
+      {deletionNotice && <Alert type="success" showIcon message={deletionNotice} />}
       {error && <p className="wb-error">{error}</p>}
       <div className="wb-audit-filters">
         <Select
