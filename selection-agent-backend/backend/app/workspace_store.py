@@ -3,110 +3,23 @@
 from __future__ import annotations
 
 import json
-import sqlite3
 from datetime import datetime, timezone
 from typing import Any
 from uuid import uuid4
 
 from app.config import RUNS_DIR
+from app.sql_compat import CompatConnection, connect
 from app.org_scope import current_org
-from app.workflows import store
 
 LEGACY_STORE_PATH = RUNS_DIR / "ops_workspace.json"
 DEFAULT_PRODUCT_ID = "SKU-A"
-
-_SCHEMA = """
-CREATE TABLE IF NOT EXISTS workspace_meta (
-    key TEXT PRIMARY KEY,
-    value TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS products (
-    id TEXT PRIMARY KEY,
-    sku TEXT NOT NULL,
-    name TEXT DEFAULT '',
-    channel TEXT DEFAULT '',
-    org_id TEXT DEFAULT 'demo',
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS materials (
-    id TEXT PRIMARY KEY,
-    product_id TEXT NOT NULL,
-    name TEXT NOT NULL,
-    source TEXT DEFAULT '',
-    state TEXT DEFAULT '待确认',
-    detail TEXT DEFAULT '',
-    position INTEGER DEFAULT 0,
-    org_id TEXT DEFAULT 'demo',
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS tasks (
-    id TEXT PRIMARY KEY,
-    product_id TEXT NOT NULL,
-    sku TEXT DEFAULT 'SKU-A',
-    title TEXT NOT NULL,
-    source TEXT DEFAULT '',
-    status TEXT DEFAULT '待处理',
-    source_ids_json TEXT DEFAULT '[]',
-    position INTEGER DEFAULT 0,
-    org_id TEXT DEFAULT 'demo',
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS agent_runs (
-    id TEXT PRIMARY KEY,
-    agent TEXT NOT NULL,
-    status TEXT DEFAULT '完成',
-    summary TEXT DEFAULT '',
-    product_id TEXT NOT NULL,
-    source_ids_json TEXT DEFAULT '[]',
-    org_id TEXT DEFAULT 'demo',
-    created_at TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS feedback (
-    id TEXT PRIMARY KEY,
-    product_id TEXT NOT NULL,
-    kind TEXT NOT NULL,
-    text TEXT NOT NULL,
-    position INTEGER DEFAULT 0,
-    org_id TEXT DEFAULT 'demo',
-    created_at TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS competitor_snapshots (
-    id TEXT PRIMARY KEY,
-    sku TEXT DEFAULT '',
-    name TEXT DEFAULT '',
-    price REAL,
-    rating REAL,
-    reviews_count INTEGER,
-    source TEXT DEFAULT '',
-    captured_at TEXT NOT NULL,
-    raw_json TEXT DEFAULT '{}',
-    org_id TEXT DEFAULT 'demo'
-);
-"""
-
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def _connect() -> sqlite3.Connection:
-    store.WORKFLOW_DB.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(store.WORKFLOW_DB), timeout=10)
-    conn.row_factory = sqlite3.Row
-    conn.executescript(_SCHEMA)
-    _ensure_workspace_columns(conn)
-    return conn
-
-
-def _ensure_workspace_columns(conn: sqlite3.Connection) -> None:
-    for table in ("products", "materials", "tasks", "agent_runs", "feedback", "competitor_snapshots"):
-        columns = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})").fetchall()}
-        if "org_id" not in columns:
-            conn.execute(f"ALTER TABLE {table} ADD COLUMN org_id TEXT DEFAULT 'demo'")
-
+def _connect() -> "CompatConnection":
+    return connect()
 
 
 def _loads(value: str | None, fallback: Any) -> Any:
@@ -118,7 +31,7 @@ def _loads(value: str | None, fallback: Any) -> Any:
         return fallback
 
 
-def _ensure_product(conn: sqlite3.Connection, product_id: str, *, sku: str | None = None) -> None:
+def _ensure_product(conn: "CompatConnection", product_id: str, *, sku: str | None = None) -> None:
     product_id = product_id or DEFAULT_PRODUCT_ID
     org = current_org()
     if conn.execute("SELECT id FROM products WHERE id=? AND org_id=?", (product_id, org)).fetchone():
@@ -130,7 +43,7 @@ def _ensure_product(conn: sqlite3.Connection, product_id: str, *, sku: str | Non
     )
 
 
-def _migrate_legacy(conn: sqlite3.Connection) -> None:
+def _migrate_legacy(conn: "CompatConnection") -> None:
     row = conn.execute("SELECT value FROM workspace_meta WHERE key='legacy_migrated'").fetchone()
     if row:
         return

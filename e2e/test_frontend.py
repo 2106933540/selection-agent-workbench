@@ -67,6 +67,38 @@ def test_operator_lands_in_role_scoped_workbench(page: Page) -> None:
     expect(page.get_by_text("管理总览", exact=True)).to_have_count(0)
 
 
+def test_copilot_history_restores_from_server_threads(page: Page) -> None:
+    page.route("**/api/ops/copilot/threads", lambda route: route.fulfill(
+        status=200,
+        content_type="application/json",
+        body=json.dumps({"threads": [{
+            "id": "thread-server",
+            "domain": "选品分析",
+            "title": "服务端历史对话",
+            "updated_at": "2026-12-24T06:00:00+00:00",
+            "created_at": "2026-12-24T05:55:00+00:00",
+            "message_count": 2,
+            "last_message": "服务端恢复的回答",
+        }]}, ensure_ascii=False),
+    ))
+    page.route("**/api/ops/copilot/threads/thread-server", lambda route: route.fulfill(
+        status=200,
+        content_type="application/json",
+        body=json.dumps({
+            "thread_id": "thread-server",
+            "messages": [
+                {"role": "user", "text": "SKU-B 风险？"},
+                {"role": "agent", "text": "## 事实\n\n服务端恢复的回答", "actions": [], "tool_events": [{"name": "get_selection_facts", "ok": True}]},
+            ],
+        }, ensure_ascii=False),
+    ))
+    sign_in(page, "运营-小张")
+    expect(page.get_by_role("button", name=re.compile("服务端历史对话")).first).to_be_visible(timeout=20_000)
+    page.get_by_role("button", name=re.compile("服务端历史对话")).first.click()
+    expect(page.get_by_text("服务端恢复的回答", exact=False)).to_be_visible(timeout=20_000)
+    expect(page.get_by_text("读取选品事实", exact=True)).to_be_visible()
+
+
 def test_manager_can_open_audit_log(page: Page) -> None:
     sign_in(page, "主决策-王总")
     expect(page.get_by_text("管理总览", exact=True).first).to_be_visible(timeout=20_000)

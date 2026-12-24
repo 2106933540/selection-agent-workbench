@@ -207,6 +207,22 @@ def test_chat_uses_server_side_thread_memory_across_requests(monkeypatch):
     assert messages[1]["role"] == "agent" and "服务端历史" in messages[1]["text"]
 
 
+def test_copilot_thread_list_rename_delete_api():
+    user = {"id": "u_admin", "scope": {"org": "demo"}}
+    copilot_memory.ensure_thread("thread_ui", user, "选品分析", "旧标题")
+    copilot_memory.append_turn("thread_ui", user, domain="选品分析", user_text="SKU-B 风险", answer="回答", actions=[], tool_events=[])
+    client = TestClient(app)
+    listed = client.get("/api/ops/copilot/threads")
+    assert listed.status_code == 200
+    thread = next(item for item in listed.json()["threads"] if item["id"] == "thread_ui")
+    assert thread["message_count"] == 2 and thread["last_message"] == "回答"
+    renamed = client.patch("/api/ops/copilot/threads/thread_ui", json={"title": "SKU-B 复盘"})
+    assert renamed.status_code == 200 and renamed.json()["thread"]["title"] == "SKU-B 复盘"
+    deleted = client.delete("/api/ops/copilot/threads/thread_ui")
+    assert deleted.status_code == 200
+    assert all(item["id"] != "thread_ui" for item in client.get("/api/ops/copilot/threads").json()["threads"])
+
+
 def test_copilot_thread_is_isolated_by_user():
     own = {"id": "u_1", "scope": {"org": "demo"}}
     other = {"id": "u_2", "scope": {"org": "demo"}}

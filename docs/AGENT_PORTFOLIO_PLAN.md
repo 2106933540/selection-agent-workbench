@@ -5,7 +5,7 @@
 >
 > **v2 范围更新**：主导航保留「选品分析」「商品上新」两个功能点；竞品分析属于选品模块内部能力，内容生成与合规审核属于上新模块内部能力。项目已升级为多行业商品运营工作台，内置服装/美妆个护/3C 数码/通用四个行业包；上线复盘、市场对比（方案 C：平台导出 CSV 一键对比）已作为扩展导航接入，审批队列也独立展示；客服归因仍在“更多”，竞品监控、自动化任务和真实外联仍在路线图。界面结构参考 Harness/DeepSeek 的侧栏 + 主工作区组织方式，详见 [AGENT_WORKBENCH_UI_SCOPE.md](AGENT_WORKBENCH_UI_SCOPE.md)。
 >
-> **实现进展**：多行业包（服装/美妆/3C/通用）、工作台、选品、上新、审批、复盘、市场对比（平台导出 CSV）、统一 Workflow / Step / Event / Artifact / Evidence / Approval SQLite 存储、审批 diff/备注/批量审批、工作流暂停/恢复/人工接管、全链路 token/成本/延迟统计、关系型 Product/Material/Task/AgentRun/Feedback 和外部连接器门禁均已接入。当前差异主要是：官方渠道规则包需由平台/类目资料人工核验后通过 `LISTING_RULES_PATH` 替换；真实发布和客服/竞品外联需要配置平台/网关凭证，默认保持关闭。
+> **实现进展**：多行业包（服装/美妆/3C/通用）、工作台、选品、上新、审批、复盘、市场对比（平台导出 CSV）、统一 Workflow / Step / Event / Artifact / Evidence / Approval 平台库存储、审批 diff/备注/批量审批、工作流暂停/恢复/人工接管、全链路 token/成本/延迟统计、关系型 Product/Material/Task/AgentRun/Feedback 和外部连接器门禁均已接入。当前差异主要是：官方渠道规则包需由平台/类目资料人工核验后通过 `LISTING_RULES_PATH` 替换；真实发布和客服/竞品外联需要配置平台/网关凭证，默认保持关闭。
 
 ## 0. 一句话定位
 
@@ -79,7 +79,7 @@
 - 选品 Agent：手写 ReAct 循环、6 个确定性 Skill（资料解析、信息提取、财务、风险、知识检索、报告）、SSE trace、会话持久化与重放。
 - 路由与聊天：Retrieval/Tool/Hybrid/Chitchat 四路由，聊天编排与 thread 记忆，改参数重算。
 - 运营工作区：材料、任务、客服样本、运行记录 API；统一对话前端已有工作区面板。
-- 工程基础：FastAPI、Pydantic、SQLite、Mock/DeepSeek 双客户端、报告 MD/PDF、168 个后端测试。
+- 工程基础：FastAPI、Pydantic、SQLite、Mock/DeepSeek 双客户端、报告 MD/PDF、170 个后端测试。
 - 前端基础：React/Vite/AntD、历史会话、材料/任务/客服/运行记录、浏览器端 CSV 脱敏。
 
 ### 2.2 最值得补齐的短板
@@ -87,13 +87,13 @@
 | 短板 | 当前状态 | 对岗位匹配度/作品完整度的影响 | 优先级 |
 | --- | --- | --- | --- |
 | 尚不是真正的多 Agent 协作（部分补齐） | 选品是单个 ReAct Agent；上新已有 Listing / Content / Compliance 三段工作流；仍缺统一任务图、跨 Agent 状态机与实时 handoff | **高**：岗位核心考察多 Agent 编排、任务拆解与协作边界 | P0 |
-| 缺少统一工作流状态与人工审批模型（已补齐） | 已接入 SQLite Workflow/Step/Event/Artifact/Evidence/Approval、审批队列、审批 diff 和状态机；暂停恢复仍可继续强化 | **高**：已证明 HITL 与流程工程能力 | P1 |
+| 缺少统一工作流状态与人工审批模型（已补齐） | 已接入平台库 Workflow/Step/Event/Artifact/Evidence/Approval、审批队列、审批 diff 和状态机；暂停恢复仍可继续强化 | **高**：已证明 HITL 与流程工程能力 | P1 |
 | 产物与证据契约不足（部分补齐） | 已接入 Artifact / Evidence 表和类型化工作流产物；更细粒度引用编号、跨 Agent claim 校验仍待强化 | **高**：证据链条是差异化 | P1 |
 | 上新内容生成与合规审核缺位（已补齐） | 已接入 Listing Planner / Content Creator / Compliance Reviewer；渠道与合规规则仍为演示配置，需按官方规则校准 | **高**：已覆盖“上新管理”演示闭环，后续校准规则与审批 | P1 |
 | 评测已补齐基础链路，仍需基线与持续回归 | 已有 10 条 Copilot 工具调用 live/mock 用例（工具选择、动作安全、groundedness、延迟、token）；但还缺跨模型/提示版本的基线对比和定时回归 | **中**：当前可证明行为边界与评分链路，下一步补模型/提示版本对比 | P1 |
 | 可观测性未产品化（部分补齐） | 已有请求级 token、步骤延迟、估算成本和工作流事件；prompt/model 版本与失败率看板仍可增强 | **中**：已有基础量化能力 | P2 |
 | 前端没有展示选品流水线结果（已补齐） | 已接入结果/证据/运行、审批队列、工作流回放、暂停/恢复/人工接管与批量审批 | 继续强化流程监控与成本归因 | P2 |
-| 数据模型偏演示（已升级） | 已使用 SQLite 存储 Product/Material/Task/AgentRun/Feedback 及 Workflow/Step/Event/Artifact/Evidence/Approval；旧 JSON 自动迁移 | **低**：继续补充多租户/权限与外部审计 | P2 |
+| 数据模型偏演示（已升级） | 已使用统一平台库存储 Product/Material/Task/AgentRun/Feedback 及 Workflow/Step/Event/Artifact/Evidence/Approval；旧 JSON 自动迁移 | **低**：继续补充多租户/权限与外部审计 | P2 |
 | 工具权限与安全边界偏弱 | 尚无按 Agent 的工具白名单、后端 PII 处理、外部写操作禁止策略 | **中高**：生产 Agent 应用的基本要求 | P1 |
 | 异步/批处理与幂等不足 | 请求内同步执行，缺少后台任务、取消、限流、幂等键 | **中**：批量选品/上新时暴露工程短板 | P2 |
 

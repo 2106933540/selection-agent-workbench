@@ -2,7 +2,7 @@
 
 一个面向电商商品运营的多行业本机优先 Agent 作品集项目，内置服装、美妆个护、3C 数码和通用四个行业包。前端以同一个后端、按岗位区分的工作台组织运营、上新、主决策和管理员工作；后端提供选品 Agent 流水线、Listing Planner / Content Creator / Compliance Reviewer 上新工作流、统一工作流/审批/证据存储、本机运营工作区 API 与只读数据源。
 
-> 当前是作品集 MVP：领域对话需要真实模型配置；工作区、工作流、审批和证据仍使用本机 SQLite；审计、任务队列、调度租约、Copilot 会话记忆和评测记录使用 SQLAlchemy + Alembic 管理的平台库（默认 SQLite，可切 PostgreSQL）。旧的 `ops_workspace.json` 会自动迁移。外部发布/客服/竞品连接器默认关闭，规则包默认标记为未官方校验；演示页面、合成样例和规则示例不代表淘宝/京东当前完整平台规范。
+> 当前是作品集 MVP：领域对话需要真实模型配置；工作区、工作流、审批、证据、审计、任务队列、调度租约、Copilot 会话记忆和评测记录已统一到 SQLAlchemy + Alembic 管理的平台库（默认 SQLite，可切 PostgreSQL）。旧 `ops_workspace.json` 仍会自动迁移，旧 `workflows.sqlite3` 用 `python -m app.legacy_migration` 幂等复制。外部发布/客服/竞品连接器默认关闭，规则包默认标记为未官方校验；演示页面、合成样例和规则示例不代表淘宝/京东当前完整平台规范。
 
 ## 界面预览
 
@@ -21,10 +21,11 @@
 - **角色化多工作台**：同一个后端、同一套工作流和报告数据；运营、上新、主决策、管理员登录后进入不同首页和导航，后端按动作权限校验。导航使用统一的线性 SVG 图标，顶部只保留行业包、岗位和系统状态三组信息。
 - **选品到上新交接**：运营确认选品、主决策审批通过后，系统自动生成上新交接任务；上新专员从工作台接手，运营不执行上架。
 - **主决策管理总览**：管理页拆为“总览 / 审批 / 交接 / 工作流”四个视图；总览只保留核心指标、SLA、管理 Agent、催办和 Top 5 待办。在授权范围内查看全局进度、待审批、交接任务和报告，可发起催办、提升优先级、把上新任务改派给具体负责人；管理 Agent 对话可执行“催办上新/催办待审批/改派/运行升级检查”，不会自动审批或发布。审批、交接、工作流视图支持关键词搜索，工作流支持状态筛选；移动端工作流表格自动切换为卡片列表。
+- **服务端会话列表**：历史会话从 `/api/ops/copilot/threads` 加载，打开时读取服务端消息；重命名、删除同步服务端，localStorage 只做缓存。
 - **上下文 Copilot（真实 Tool Calling）**：模型可调用 `get_selection_facts`、`search_knowledge`、`propose_ui_action`；工具结果会回灌模型后再生成最终回答，前端展示工具调用轨迹。对话读取当前角色、行业包、选品报告、材料、任务和交接，支持多轮追问与**服务端会话记忆**；回答引用 SKU/指标/风险/证据；动作只生成待点击按钮，不会自动审批或发布。请求期间显示思考状态，回答可复制，失败回答可重试，输入框随内容增高并自动滚动到新消息。
 - **前端工程化**：登录后按需加载工作台 App；管理总览的 SLA / 审批 / 交接卡片与图表、Markdown、工作流表分别懒加载；Vite 不再把整个 Ant Design 固定进单一 vendor chunk，公共部分共享、页面私有组件随页面加载。
 - **浏览器级回归**：`e2e/` 使用 Playwright 覆盖登录、主题持久化、岗位工作台、管理总览卡片、审计页、Copilot 工具轨迹和生产 chunk 按需加载。
-- **平台库与迁移**：SQLAlchemy 平台库管理审计、队列、调度租约、Copilot 记忆和评测记录；Alembic 初始迁移覆盖全部平台表；`PLATFORM_DATABASE_URL` 可切 PostgreSQL，CI 有独立 PostgreSQL 迁移 job。
+- **统一平台库**：SQLAlchemy 平台库管理工作流、审批、交接、工作区、AgentRun、审计、队列、调度租约、Copilot 记忆和评测；两版 Alembic 迁移覆盖全部表，`PLATFORM_DATABASE_URL` 可切 PostgreSQL，旧 SQLite 有幂等迁移脚本；CI PostgreSQL job 真实执行迁移和工作流/工作区 CRUD。
 - **异步任务与独立 SLA 调度**：数据库队列支持 dedupe、重试和退避；`python -m app.scheduler` 独立入队，`python -m app.worker` 消费 `sla_escalation` / `copilot_eval` 任务，调度租约避免多实例重复调度。
 - **审计与可观测性**：请求 ID 中间件、JSON 结构化日志、可选 OpenTelemetry；登录、Copilot、审批、确认、交接、催办、SLA 和人工接管写审计日志，主决策/管理员可打开审计日志页查询。
 - **Copilot 评测**：10 条工具调用用例，报告工具选择准确率、动作准确率、错误动作率、groundedness、延迟、token 和成本；`--mode live` 使用真实模型，`--mode mock` 只验证评测链路。
@@ -59,13 +60,13 @@ React / TypeScript 多岗位运营工作台
           ▼
 FastAPI 本机运营工作区 API
   ├─ 关系型工作区：Product / Material / Task / AgentRun / Feedback
-  ├─ 统一 Workflow / Step / Event / Artifact / Evidence / Approval（同一 SQLite）
+  ├─ 统一 Workflow / Step / Event / Artifact / Evidence / Approval（平台库，可切 PostgreSQL）
   ├─ 上新多 Agent 工作流（同步 + SSE handoff + 暂停/接管控制）
   ├─ 外部连接器：发布网关 / 客服 feed / 竞品 feed（默认关闭）
   ├─ 选品 Agent 流水线（/api/run）
   ├─ 资料解析、财务测算、风险规则、报告
   ├─ SQLite 合成演示库（只读数据源）
-  ├─ 平台库（SQLAlchemy + Alembic）：审计 / 队列 / 调度租约 / Copilot 记忆 / 评测
+  ├─ 平台库（SQLAlchemy + Alembic）：工作流 / 审批 / 交接 / 工作区 / AgentRun / 审计 / 队列 / Copilot 记忆 / 评测
   ├─ 独立 scheduler + worker（异步 SLA / Copilot 评测）
   ├─ 可观测性：request id / JSON 日志 / OTel / 审计查询
   ├─ 评测：Copilot 10 条用例 + 既有 18 条选品回归
@@ -150,7 +151,7 @@ python -m compileall -q app
 python -m pytest -q
 ```
 
-后端测试固定使用 Mock 模式；当前共 168 个后端测试，另有 6 个浏览器回归用例。Copilot 评测另有 10 条用例（`--mode mock` 验证链路，`--mode live` 用真实模型）。合成样本在 `selection-agent-backend/backend/app/data/samples`，缺失样本会导致选品流水线测试失败。
+后端测试固定使用 Mock 模式；当前共 170 个后端测试，另有 7 个浏览器回归用例。Copilot 评测另有 10 条用例（`--mode mock` 验证链路，`--mode live` 用真实模型）。合成样本在 `selection-agent-backend/backend/app/data/samples`，缺失样本会导致选品流水线测试失败。
 
 平台库迁移和独立进程命令：
 
@@ -161,6 +162,7 @@ python -m app.scheduler --once
 python -m app.worker --drain
 python -m app.copilot_eval --mode mock --output runs/eval/copilot_report.json
 python -m app.copilot_eval --mode live --output runs/eval/copilot_report_live.json
+python -m app.legacy_migration --source runs/workflows.sqlite3
 ```
 
 更多设计见 [架构升级说明](docs/ARCHITECTURE_UPGRADE.md)。
@@ -230,7 +232,7 @@ python -m app.copilot_eval --mode live --output runs/eval/copilot_report_live.js
 ## 数据与隐私
 
 - `selection-agent-backend/backend/.env` 只保存在本机；不要提交模型 API Key。
-- 本地数据库、`runs/workflows.sqlite3`、运行记录、上传资料和真实业务数据不应纳入版本控制或公开演示。
+- 平台库、旧 `runs/workflows.sqlite3`、运行记录、上传资料和真实业务数据不应纳入版本控制或公开演示。
 - 当前客服归因页使用合成数据；不要替换成真实评价/咨询文本后用于公开录屏。
 - CSV 脱敏是简单的浏览器端模式匹配，只能识别常见手机号、邮箱、身份证号和带明确标签的订单号；姓名、地址及其他敏感信息需上传前人工移除。当前客服演示样本仅在本机保存。
 - 外部连接器令牌只通过 `INTEGRATION_TOKEN` 传入，不返回给前端、不写入工作流结果。
@@ -248,7 +250,7 @@ python -m app.copilot_eval --mode live --output runs/eval/copilot_report_live.js
 - [x] 选品 Agent 流水线与 SSE API
 - [x] 将选品 Agent 确定性流水线接入当前前端结果/证据/运行标签
 - [x] Listing Planner → Content Creator → Compliance Reviewer 上新工作流与人工确认入口
-- [x] 统一 Workflow / Artifact / Evidence / Approval SQLite 存储
+- [x] 统一 Workflow / Artifact / Evidence / Approval 存储
 - [x] 审批队列与审批 diff
 - [x] 实时 handoff、步骤回放与 token/成本/延迟统计
 - [x] 真实模型 Content Creator 验证

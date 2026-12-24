@@ -12,7 +12,6 @@ import pytest
 
 @pytest.fixture(autouse=True)
 def isolate_workflow_database(tmp_path, monkeypatch):
-    monkeypatch.setattr("app.workflows.store.WORKFLOW_DB", tmp_path / "workflows.sqlite3")
     monkeypatch.setattr("app.workspace_store.LEGACY_STORE_PATH", tmp_path / "ops_workspace.json")
     from app import platform_db
     from app.config import settings

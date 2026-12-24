@@ -23,7 +23,7 @@ def test_alembic_upgrade_creates_platform_schema(tmp_path, monkeypatch):
     cfg = Config("alembic.ini")
     command.upgrade(cfg, "head")
     tables = set(inspect(platform_db.get_engine()).get_table_names())
-    assert {"audit_logs", "background_jobs", "copilot_threads", "copilot_messages", "scheduler_leases", "eval_runs"} <= tables
+    assert {"audit_logs", "background_jobs", "copilot_threads", "copilot_messages", "scheduler_leases", "eval_runs", "workflows", "workflow_steps", "workflow_events", "artifacts", "evidence", "approvals", "handoffs", "reminders", "workspace_meta", "products", "materials", "tasks", "agent_runs", "feedback", "competitor_snapshots"} <= tables
     platform_db.reset_engine()
 
 
@@ -89,6 +89,36 @@ def test_jobs_api_lists_queue_and_enqueues_copilot_eval():
     assert any(item["type"] == "copilot_eval" for item in listing.json()["items"])
     latest = client.get("/api/jobs/copilot-eval/latest")
     assert latest.status_code == 200 and "report" in latest.json()
+
+
+def test_legacy_sqlite_workflows_and_workspace_migrate_idempotently(tmp_path):
+    import sqlite3
+
+    from app import workspace_store
+    from app.legacy_migration import migrate_legacy_sqlite
+    from app.workflows import store
+
+    source = tmp_path / "legacy-workflows.sqlite3"
+    conn = sqlite3.connect(source)
+    conn.executescript("""
+        CREATE TABLE workflows (id TEXT, type TEXT, status TEXT, title TEXT, created_at TEXT, updated_at TEXT);
+        CREATE TABLE workflow_steps (id INTEGER PRIMARY KEY, workflow_id TEXT, seq INTEGER, agent TEXT, status TEXT, created_at TEXT);
+        CREATE TABLE products (id TEXT PRIMARY KEY, sku TEXT, name TEXT, channel TEXT, org_id TEXT, created_at TEXT, updated_at TEXT);
+        CREATE TABLE workspace_meta (key TEXT PRIMARY KEY, value TEXT);
+    """)
+    conn.execute("INSERT INTO workflows VALUES ('legacy-wf', 'selection', 'pending_approval', '旧工作流', '2026-01-01T00:00:00+00:00', '2026-01-01T00:00:00+00:00')")
+    conn.execute("INSERT INTO workflow_steps VALUES (7, 'legacy-wf', 1, 'SelectionAnalyst', 'done', '2026-01-01T00:00:00+00:00')")
+    conn.execute("INSERT INTO products VALUES ('SKU-OLD', 'SKU-OLD', '旧商品', '', 'demo', '2026-01-01T00:00:00+00:00', '2026-01-01T00:00:00+00:00')")
+    conn.execute("INSERT INTO workspace_meta VALUES ('legacy_migrated', '1')")
+    conn.commit(); conn.close()
+
+    first = migrate_legacy_sqlite(source)
+    assert first["status"] == "ok"
+    workflow = store.get_workflow("legacy-wf")
+    assert workflow and workflow["title"] == "旧工作流" and workflow["steps"][0]["id"] == 7
+    assert any(item["id"] == "SKU-OLD" for item in workspace_store.read_workspace()["products"])
+    second = migrate_legacy_sqlite(source)
+    assert all(item["inserted"] == 0 for item in second["tables"].values())
 
 
 def test_audit_api_and_request_id_middleware():

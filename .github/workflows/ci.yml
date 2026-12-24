@@ -58,10 +58,32 @@ jobs:
           from sqlalchemy import inspect
           from app import platform_db
           tables = set(inspect(platform_db.get_engine()).get_table_names())
-          expected = {"audit_logs", "background_jobs", "copilot_threads", "copilot_messages", "scheduler_leases", "eval_runs"}
+          expected = {"audit_logs", "background_jobs", "copilot_threads", "copilot_messages", "scheduler_leases", "eval_runs", "workflows", "workflow_steps", "workflow_events", "artifacts", "evidence", "approvals", "handoffs", "reminders", "workspace_meta", "products", "materials", "tasks", "agent_runs", "feedback", "competitor_snapshots"}
           missing = expected - tables
           assert not missing, f"missing tables: {sorted(missing)}"
           print("postgres platform tables:", sorted(expected))
+          PY
+      - name: Exercise workflow and workspace stores on PostgreSQL
+        env:
+          AUTH_DISABLED: "1"
+        run: |
+          python - <<'PY'
+          from app import workspace_store
+          from app.workflows import store
+          workflow_id = store.create_workflow("postgres-wf", "listing", "PostgreSQL workflow")
+          store.add_step(workflow_id, "ListingPlanner", "done", summary="pg")
+          store.add_event(workflow_id, "pg_event", "test", {"ok": True})
+          store.add_artifact(workflow_id, "plan", {"ok": True})
+          store.add_evidence(workflow_id, "test", source_id="pg", snippet="evidence")
+          approval = store.create_approval(workflow_id, "PG approval")
+          store.decide_approval(approval, "approved", decided_by="ci")
+          assert store.get_workflow(workflow_id)["status"] == "approved"
+          workspace_store.replace_tasks([{"id": "pg-task", "title": "PG task", "source": "ci"}])
+          workspace_store.append_feedback([{"id": "pg-feedback", "kind": "商品评价", "text": "尺码偏小"}])
+          workspace = workspace_store.read_workspace()
+          assert any(item["id"] == "pg-task" for item in workspace["tasks"])
+          assert any(item["id"] == "pg-feedback" for item in workspace["feedback"])
+          print("postgres workflow/workspace CRUD ok")
           PY
 
   frontend:

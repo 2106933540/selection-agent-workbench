@@ -2,7 +2,7 @@
 
 本轮把项目从“单体 MVP”推进到“有平台支撑的单体”：
 
-- 平台库：审计、任务队列、调度租约、Copilot 记忆、评测记录进入 SQLAlchemy + Alembic 管理的平台库，默认 SQLite，可通过 `PLATFORM_DATABASE_URL` 切换到 PostgreSQL。
+- 平台库：工作流、审批、交接、工作区、AgentRun、审计、任务队列、调度租约、Copilot 记忆、评测记录统一进入 SQLAlchemy + Alembic 管理的平台库，默认 SQLite，可通过 `PLATFORM_DATABASE_URL` 切换到 PostgreSQL。
 - 异步任务：数据库队列 + 独立 worker；SLA 巡检可以由独立 scheduler 入队，不再只能挂在 FastAPI 进程里。
 - 可观测性：`X-Request-ID`、结构化 JSON 日志、可选 OpenTelemetry、审计日志查询页。
 - 评测：10 条 Copilot 用例，工具选择、动作、groundedness、错误动作率、延迟、token 和成本指标。
@@ -83,6 +83,21 @@ scheduler_leases
 copilot_threads
 copilot_messages
 eval_runs
+workflows
+workflow_steps
+workflow_events
+artifacts
+evidence
+approvals
+handoffs
+reminders
+workspace_meta
+products
+materials
+tasks
+agent_runs
+feedback
+competitor_snapshots
 ```
 
 启动前执行：
@@ -97,7 +112,7 @@ CI 中：
 - `backend` job 对 SQLite 执行 `alembic upgrade head` 再跑测试；
 - `postgres` job 启动 PostgreSQL 16，执行同一套迁移并校验表集合。
 
-边界：工作流、审批、交接、工作区仍沿用现有 SQLite 存储；平台级状态（审计、队列、调度、Copilot 记忆、评测）已经是 PostgreSQL 就绪的迁移边界。后续可把工作流存储作为下一批迁移对象，而不需要重写本轮的队列/审计/评测层。
+旧数据：`python -m app.legacy_migration` 把旧 `workflows.sqlite3` 中的工作流、步骤、事件、审批、交接、提醒、工作区、AgentRun 等幂等复制到平台库；旧 `ops_workspace.json` 仍由工作区首次读取自动迁移。工作流/工作区代码使用统一的 DB-API 兼容连接，`INSERT OR REPLACE`/`IFNULL` 在 PostgreSQL 侧翻译为 `ON CONFLICT`/`COALESCE`。
 
 ## 3. 异步任务与独立 SLA 调度
 

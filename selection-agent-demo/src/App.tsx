@@ -12,6 +12,7 @@ import SelectionResultPanel, { type SelectionResult } from './features/selection
 import { numText, pctText, riskColor, usageText } from './features/selection/format'
 import VoicePanel, { type Feedback, type VoiceResult } from './features/voice/VoicePanel'
 import DomainChat, { type OpsAction, type OpsMessage, type OpsToolEvent } from './features/chat/DomainChat'
+import { deleteCopilotThread, fetchCopilotThread, fetchCopilotThreads, renameCopilotThread } from './copilotApi'
 const ManagementApprovalCard = lazy(() => import('./ManagementApprovalCard'))
 const ManagementHandoffCard = lazy(() => import('./ManagementHandoffCard'))
 const ManagementSlaCard = lazy(() => import('./ManagementSlaCard'))
@@ -23,7 +24,13 @@ import { acceptHandoff, ackReminder, createReminder, fetchHandoffs, fetchManagem
 import { confirmSelection, controlWorkflow, decideApproval, decideApprovalBatch, fetchApprovals, fetchWorkflow, fetchWorkflows, importSelectionWorkflow, runPostLaunchReview, type ApprovalItem, type ReviewResult, type WorkflowRecord, type WorkflowSummary } from './workflowApi'
 
 type ManagementView = 'overview' | 'approvals' | 'handoffs' | 'workflows'
-type OpsThread = { id: string; domain: Domain | null; title: string; messages: OpsMessage[]; updatedAt: number }
+type OpsThread = { id: string; domain: Domain | null; title: string; messages: OpsMessage[]; updatedAt: number; server?: boolean; messageCount?: number; lastMessage?: string }
+const COPILOT_DOMAIN: Record<string, Domain> = {
+  选品分析: 'selection',
+  商品上新推荐: 'listing',
+  客服问题归因: 'voice',
+  通用问题: 'general',
+}
 type Task = { id: string; title: string; source: string; sku: string; product_id?: string; source_ids?: string[]; status: '待处理' | '已完成' }
 type MaterialItem = { id?: string; product_id?: string; name: string; source: string; state: '已识别' | '待确认' | '缺失'; detail: string }
 type AgentRun = { id: string; agent: string; status: string; summary: string; created_at: string }
@@ -190,6 +197,7 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
   const [managementActions, setManagementActions] = useState<Record<string, any>[]>([])
   const [threads, setThreads] = useState<OpsThread[]>(() => readJson(THREAD_KEY, []))
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null)
+  const threadLoadRef = useRef(0)
   const [tasks, setTasks] = useState<Task[]>(() => readJson(TASK_KEY, emptyTasks))
   const [materials, setMaterials] = useState<MaterialItem[]>(() => readJson(MATERIAL_KEY, emptyMaterials))
   const [confirmed, setConfirmed] = useState(false)
@@ -227,10 +235,38 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
   }, [])
   useEffect(() => { localStorage.setItem(PACK_KEY, packId) }, [packId])
   useEffect(() => { localStorage.setItem(THREAD_KEY, JSON.stringify(threads)) }, [threads])
+  useEffect(() => {
+    let active = true
+    fetchCopilotThreads().then(summaries => {
+      if (!active) return
+      setThreads(current => {
+        const existing = new Map(current.map(thread => [thread.id, thread]))
+        const serverIds = new Set(summaries.map(thread => thread.id))
+        const mapped: OpsThread[] = summaries.map(summary => {
+          const previous = existing.get(summary.id)
+          const updatedAt = Date.parse(summary.updated_at) || previous?.updatedAt || Date.now()
+          return {
+            ...(previous ?? { messages: [] }),
+            id: summary.id,
+            domain: COPILOT_DOMAIN[summary.domain] ?? previous?.domain ?? 'general',
+            title: summary.title || previous?.title || '历史对话',
+            updatedAt,
+            server: true,
+            messageCount: summary.message_count,
+            lastMessage: summary.last_message,
+          }
+        })
+        const localOnly = current.filter(thread => !serverIds.has(thread.id) && !thread.server)
+        return [...mapped, ...localOnly]
+      })
+    }).catch(() => undefined)
+    return () => { active = false }
+  }, [])
   useEffect(() => { localStorage.setItem(LISTING_CONTEXT_KEY, listingContext) }, [listingContext])
   useEffect(() => { if (handoffId) localStorage.setItem(HANDOFF_KEY, handoffId); else localStorage.removeItem(HANDOFF_KEY) }, [handoffId])
 
   const startConversation = (domain: Domain) => {
+    threadLoadRef.current += 1
     const thread: OpsThread = { id: crypto.randomUUID(), domain, title: agents.find(agent => agent.id === domain)?.name ?? '新任务', messages: [], updatedAt: Date.now() }
     setThreads(current => [thread, ...current])
     setActiveThreadId(thread.id)
@@ -240,7 +276,25 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
     setOpsQuestion('')
     setSidebarOpen(false)
   }
-  const openConversation = (thread: OpsThread) => {
+  const hydrateServerThread = async (thread: OpsThread) => {
+    const loadId = ++threadLoadRef.current
+    try {
+      const items = await fetchCopilotThread(thread.id)
+      if (threadLoadRef.current !== loadId) return
+      const messages: OpsMessage[] = items.map(item => ({
+        role: item.role,
+        text: item.text,
+        actions: item.actions as OpsAction[] | undefined,
+        tools: item.tool_events as OpsToolEvent[] | undefined,
+      }))
+      if (!messages.length) return
+      setOpsChat(messages)
+      setThreads(current => current.map(item => item.id === thread.id ? { ...item, messages, messageCount: messages.length } : item))
+    } catch {
+      // 服务端历史暂不可用时保留本地缓存，不阻断对话。
+    }
+  }
+  const openConversation = async (thread: OpsThread) => {
     const messages = thread.messages.filter(item => !item.text.startsWith('您好，请问要进行哪个领域'))
     setActiveThreadId(thread.id)
     setOpsChat(messages)
@@ -248,6 +302,7 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
     setTab('chat')
     if (messages.length !== thread.messages.length) setThreads(items => items.map(item => item.id === thread.id ? { ...item, messages } : item))
     setSidebarOpen(false)
+    if (thread.server) await hydrateServerThread(thread)
   }
   const openPage = (next: Page) => {
     setSidebarOpen(false)
@@ -255,12 +310,27 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
     setTab('chat')
     const latest = threads.filter(thread => thread.domain === next).sort((a, b) => b.updatedAt - a.updatedAt)[0]
     if (latest) setActiveThreadId(latest.id)
-    else setActiveThreadId(null)
+    else { setActiveThreadId(null); threadLoadRef.current += 1 }
     setOpsChat(latest?.messages.filter(item => !item.text.startsWith('您好，请问要进行哪个领域')) ?? [])
     setPage(next)
+    if (latest?.server) void hydrateServerThread(latest)
   }
   const renameConversation = (thread: OpsThread) => {
     setRenameTarget(thread); setRenameValue(thread.title)
+  }
+  const saveRename = async () => {
+    const title = renameValue.trim()
+    if (!title || !renameTarget) return
+    if (renameTarget.server) {
+      try {
+        await renameCopilotThread(renameTarget.id, title)
+      } catch (err) {
+        message.error((err as Error).message)
+        return
+      }
+    }
+    setThreads(items => items.map(item => item.id === renameTarget.id ? { ...item, title: title.slice(0, 48), updatedAt: Date.now() } : item))
+    setRenameTarget(null)
   }
   const numberedTitle = (thread: OpsThread, index: number) => {
     if (!isDefaultThreadTitle(thread.title)) return thread.title
@@ -269,9 +339,18 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
     const label = agents.find(agent => agent.id === thread.domain)?.name ?? '新任务'
     return thread.domain ? `${label} ${number}` : `新任务 ${index + 1}`
   }
-  const deleteConversation = (id: string) => {
+  const deleteConversation = async (id: string) => {
+    const target = threads.find(thread => thread.id === id)
+    if (target?.server) {
+      try {
+        await deleteCopilotThread(id)
+      } catch (err) {
+        message.error((err as Error).message)
+        return
+      }
+    }
     setThreads(items => items.filter(item => item.id !== id))
-    if (id === activeThreadId) { setActiveThreadId(null); setOpsChat([]) }
+    if (id === activeThreadId) { setActiveThreadId(null); setOpsChat([]); threadLoadRef.current += 1 }
   }
 
   const loadHandoffs = async () => {
@@ -470,8 +549,9 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
     setActiveThreadId(latest.id)
     setOpsChat(messages)
     setPage(latest.domain ?? 'selection')
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+    if (latest.server) void hydrateServerThread(latest)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [threads, activeThreadId])
 
   const importFeedbackCsv = async (file?: File) => {
     if (!file) return
@@ -672,7 +752,7 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
       })
     }
     try {
-      const response = await fetch('/api/ops/agent/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ domain, message: prompt, raw_text: rawText, history, context: opsContext, thread_id: activeThreadId || undefined }) })
+      const response = await fetch('/api/ops/agent/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ domain, message: prompt, raw_text: rawText, history, context: opsContext, thread_id: targetThreadId }) })
       const responseText = await response.text()
       let data: { answer?: string; detail?: string; actions?: OpsAction[]; tool_events?: OpsToolEvent[]; thread_id?: string }
       try { data = responseText ? JSON.parse(responseText) : {} } catch { throw new Error(`服务返回了无法解析的内容（HTTP ${response.status}）`) }
@@ -683,6 +763,7 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
       const reply: OpsMessage = { role: 'agent', text: data.answer, actions, tools }
       setOpsChat(current => retry ? [...current.slice(0, -1), reply] : [...current, reply])
       appendReply(reply)
+      if (data.thread_id) setThreads(items => items.map(item => item.id === data.thread_id ? { ...item, server: true, updatedAt: Date.now() } : item))
       const autoAction = actions.find(action => action.auto)
       if (autoAction) void handleOpsAction(autoAction)
       if (currentDomain === 'selection') void recordRun('选品分析', '模型已基于当前选品问题完成回答')
@@ -1991,12 +2072,12 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
         <div className="wb-section-label">历史对话 <span>{threads.length}</span></div>
         <div className="wb-history">
           {threads.length ? threads.slice().sort((a, b) => b.updatedAt - a.updatedAt).map((thread, index) => <div key={thread.id} className={`ops-agent-nav-wrap ${thread.id === activeThreadId ? 'active' : ''}`}>
-            <button className="ops-agent-nav" onClick={() => openConversation(thread)}>
+            <button className="ops-agent-nav" onClick={() => void openConversation(thread)}>
               <span>{numberedTitle(thread, index)}</span>
               <small>{thread.domain ? agents.find(agent => agent.id === thread.domain)?.name : '未选择领域'} · {new Date(thread.updatedAt).toLocaleDateString()}</small>
             </button>
             <button className="ops-history-rename" title="修改任务名称" aria-label={`修改${thread.title}名称`} onClick={() => renameConversation(thread)}><AppIcon name="edit" size={15} /></button>
-            <button className="ops-history-delete" title="删除历史对话" aria-label={`删除${thread.title}`} onClick={() => deleteConversation(thread.id)}><AppIcon name="close" size={15} /></button>
+            <button className="ops-history-delete" title="删除历史对话" aria-label={`删除${thread.title}`} onClick={() => void deleteConversation(thread.id)}><AppIcon name="close" size={15} /></button>
           </div>) : <div className="wb-history-empty">暂无历史任务</div>}
         </div>
         <div className="wb-theme-picker"><span>页面配色</span><ThemeSwatches /></div>
@@ -2026,8 +2107,8 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
     <input ref={marketFileRefA} type="file" accept=".csv" hidden onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void importMarketCsv(file, 0) }} />
     <input ref={marketFileRefB} type="file" accept=".csv" hidden onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void importMarketCsv(file, 1) }} />
 
-    <Modal title="重命名任务" open={Boolean(renameTarget)} onCancel={() => setRenameTarget(null)} onOk={() => { const title = renameValue.trim(); if (title && renameTarget) setThreads(items => items.map(item => item.id === renameTarget.id ? { ...item, title: title.slice(0, 48), updatedAt: Date.now() } : item)); setRenameTarget(null) }} okText="重命名" cancelText="取消" okButtonProps={{ disabled: !renameValue.trim() }}>
-      <Input autoFocus value={renameValue} maxLength={48} onChange={event => setRenameValue(event.target.value)} onPressEnter={() => { const title = renameValue.trim(); if (title && renameTarget) setThreads(items => items.map(item => item.id === renameTarget.id ? { ...item, title: title.slice(0, 48), updatedAt: Date.now() } : item)); setRenameTarget(null) }} />
+    <Modal title="重命名任务" open={Boolean(renameTarget)} onCancel={() => setRenameTarget(null)} onOk={() => void saveRename()} okText="重命名" cancelText="取消" okButtonProps={{ disabled: !renameValue.trim() }}>
+      <Input autoFocus value={renameValue} maxLength={48} onChange={event => setRenameValue(event.target.value)} onPressEnter={() => void saveRename()} />
     </Modal>
     <Modal title={`预览并映射 CSV${csvDraft ? ` · ${csvDraft.fileName}` : ''}`} open={Boolean(csvDraft)} onCancel={() => setCsvDraft(null)} onOk={() => void confirmCsvImport()} okText="脱敏并导入" cancelText="取消" okButtonProps={{ disabled: !csvDraft || !csvDraft.rows.some(row => row[csvDraft.textColumn]?.trim()) }}>
       {csvDraft && <div className="csv-preview"><p>数据类型：{importKind}。请确认文本列；空行会忽略，重复的 ID+文本只保留一条。</p><div className="csv-mapping"><label>文本列<Select value={csvDraft.textColumn} options={csvDraft.headers.map((header, index) => ({ value: index, label: header || `列 ${index + 1}` }))} onChange={value => setCsvDraft({ ...csvDraft, textColumn: value })} /></label><label>ID 列（可选）<Select allowClear value={csvDraft.idColumn >= 0 ? csvDraft.idColumn : undefined} options={csvDraft.headers.map((header, index) => ({ value: index, label: header || `列 ${index + 1}` }))} onChange={value => setCsvDraft({ ...csvDraft, idColumn: value ?? -1 })} /></label></div><div className="csv-table"><table><thead><tr>{csvDraft.headers.map((header, index) => <th key={index}>{header || `列 ${index + 1}`}</th>)}</tr></thead><tbody>{csvDraft.rows.slice(0, 5).map((row, index) => <tr key={index}>{csvDraft.headers.map((_, col) => <td key={col}>{row[col] ?? ''}</td>)}</tr>)}</tbody></table></div><small>预览最多显示 5 行。常见手机号、邮箱、证件号和带标签订单号会在浏览器端尝试脱敏；请先检查姓名、地址等其他个人信息。</small></div>}

@@ -331,6 +331,38 @@ def agent_chat(request: AgentChatRequest, _user: dict = Depends(get_current_user
     }
 
 
+@router.get("/copilot/threads")
+def copilot_threads(limit: int = 50, _user: dict = Depends(get_current_user)) -> dict:
+    """当前用户的服务端会话列表，前端用它替代纯 localStorage 会话列表。"""
+    return {"threads": copilot_memory.list_threads(_user, limit=limit)}
+
+
+class CopilotThreadRename(BaseModel):
+    title: str = Field(min_length=1, max_length=120)
+
+
+@router.patch("/copilot/threads/{thread_id}")
+def copilot_thread_rename(thread_id: str, payload: CopilotThreadRename, _user: dict = Depends(get_current_user)) -> dict:
+    try:
+        thread = copilot_memory.rename_thread(thread_id, _user, payload.title)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    return {"thread": thread}
+
+
+@router.delete("/copilot/threads/{thread_id}")
+def copilot_thread_delete(thread_id: str, _user: dict = Depends(get_current_user)) -> dict:
+    try:
+        copilot_memory.delete_thread(thread_id, _user)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    return {"ok": True}
+
+
 @router.get("/copilot/threads/{thread_id}")
 def copilot_thread(thread_id: str, _user: dict = Depends(get_current_user)) -> dict:
     """读取服务端保存的对话，供跨设备恢复和审计使用。"""

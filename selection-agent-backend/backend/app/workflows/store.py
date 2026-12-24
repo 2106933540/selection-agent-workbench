@@ -6,202 +6,22 @@
 from __future__ import annotations
 
 import json
-import sqlite3
 from datetime import datetime, timezone
 from typing import Any
 from uuid import uuid4
 
 from app.config import RUNS_DIR, settings
+from app.sql_compat import CompatConnection, connect
 from app.org_scope import current_org
 
 WORKFLOW_DB = RUNS_DIR / "workflows.sqlite3"
-
-_SCHEMA = """
-CREATE TABLE IF NOT EXISTS workflows (
-    id TEXT PRIMARY KEY,
-    type TEXT NOT NULL,
-    status TEXT NOT NULL,
-    current_step TEXT DEFAULT '',
-    title TEXT NOT NULL,
-    product_id TEXT DEFAULT 'SKU-A',
-    sku TEXT DEFAULT '',
-    channel TEXT DEFAULT '',
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL,
-    context_json TEXT DEFAULT '{}',
-    result_json TEXT DEFAULT '{}',
-    usage_json TEXT DEFAULT '{}',
-    error TEXT DEFAULT '',
-    paused_from TEXT DEFAULT '',
-    manual_owner TEXT DEFAULT '',
-    control_reason TEXT DEFAULT '',
-    created_by TEXT DEFAULT '',
-    owner_role TEXT DEFAULT '',
-    org_id TEXT DEFAULT 'demo'
-);
-CREATE TABLE IF NOT EXISTS workflow_steps (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    workflow_id TEXT NOT NULL,
-    seq INTEGER NOT NULL,
-    agent TEXT NOT NULL,
-    status TEXT NOT NULL,
-    duration_ms REAL DEFAULT 0,
-    summary TEXT DEFAULT '',
-    source TEXT DEFAULT '',
-    usage_json TEXT DEFAULT '{}',
-    created_at TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS workflow_events (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    workflow_id TEXT NOT NULL,
-    seq INTEGER NOT NULL,
-    event_type TEXT NOT NULL,
-    agent TEXT DEFAULT '',
-    payload_json TEXT DEFAULT '{}',
-    created_at TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS artifacts (
-    id TEXT PRIMARY KEY,
-    workflow_id TEXT NOT NULL,
-    artifact_type TEXT NOT NULL,
-    version INTEGER DEFAULT 1,
-    payload_json TEXT NOT NULL,
-    evidence_ids_json TEXT DEFAULT '[]',
-    created_by TEXT DEFAULT '',
-    created_at TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS evidence (
-    id TEXT PRIMARY KEY,
-    workflow_id TEXT NOT NULL,
-    source_type TEXT NOT NULL,
-    source_id TEXT DEFAULT '',
-    snippet TEXT DEFAULT '',
-    location TEXT DEFAULT '',
-    captured_at TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS approvals (
-    id TEXT PRIMARY KEY,
-    workflow_id TEXT NOT NULL,
-    artifact_id TEXT DEFAULT '',
-    artifact_type TEXT DEFAULT '',
-    title TEXT NOT NULL,
-    status TEXT NOT NULL DEFAULT 'pending',
-    requested_by TEXT DEFAULT '',
-    created_at TEXT NOT NULL,
-    decided_at TEXT DEFAULT '',
-    decided_by TEXT DEFAULT '',
-    comment TEXT DEFAULT '',
-    diff_json TEXT DEFAULT '{}'
-);
-CREATE TABLE IF NOT EXISTS handoffs (
-    id TEXT PRIMARY KEY,
-    selection_workflow_id TEXT NOT NULL,
-    status TEXT NOT NULL DEFAULT 'pending',
-    from_role TEXT NOT NULL DEFAULT 'operator',
-    to_role TEXT NOT NULL DEFAULT 'listing',
-    created_by TEXT DEFAULT '',
-    created_at TEXT NOT NULL,
-    accepted_by TEXT DEFAULT '',
-    accepted_at TEXT DEFAULT '',
-    listing_workflow_id TEXT DEFAULT '',
-    priority TEXT DEFAULT 'normal',
-    due_at TEXT DEFAULT '',
-    assignee TEXT DEFAULT '',
-    assigned_by TEXT DEFAULT '',
-    assigned_at TEXT DEFAULT '',
-    payload_json TEXT DEFAULT '{}'
-);
-CREATE INDEX IF NOT EXISTS idx_handoffs_workflow ON handoffs(selection_workflow_id, status);
-CREATE INDEX IF NOT EXISTS idx_handoffs_role ON handoffs(to_role, status);
-CREATE TABLE IF NOT EXISTS reminders (
-    id TEXT PRIMARY KEY,
-    workflow_id TEXT DEFAULT '',
-    target_role TEXT NOT NULL DEFAULT '',
-    target_user TEXT DEFAULT '',
-    level TEXT NOT NULL DEFAULT 'info',
-    message TEXT NOT NULL,
-    status TEXT NOT NULL DEFAULT 'open',
-    created_by TEXT DEFAULT '',
-    created_at TEXT NOT NULL,
-    due_at TEXT DEFAULT '',
-    source TEXT DEFAULT '',
-    dedupe_key TEXT DEFAULT '',
-    org_id TEXT DEFAULT 'demo',
-    resolved_at TEXT DEFAULT ''
-);
-CREATE INDEX IF NOT EXISTS idx_reminders_status ON reminders(status, target_role);
-CREATE INDEX IF NOT EXISTS idx_reminders_workflow ON reminders(workflow_id);
-CREATE INDEX IF NOT EXISTS idx_steps_workflow ON workflow_steps(workflow_id, seq);
-CREATE INDEX IF NOT EXISTS idx_events_workflow ON workflow_events(workflow_id, seq);
-CREATE INDEX IF NOT EXISTS idx_artifacts_workflow ON artifacts(workflow_id);
-CREATE INDEX IF NOT EXISTS idx_evidence_workflow ON evidence(workflow_id);
-CREATE INDEX IF NOT EXISTS idx_approvals_workflow ON approvals(workflow_id, status);
-"""
-
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def _connect() -> sqlite3.Connection:
-    WORKFLOW_DB.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(WORKFLOW_DB), timeout=10)
-    conn.row_factory = sqlite3.Row
-    conn.executescript(_SCHEMA)
-    _ensure_columns(conn)
-    _ensure_handoff_columns(conn)
-    _ensure_reminder_columns(conn)
-    return conn
-
-
-def _ensure_columns(conn: sqlite3.Connection) -> None:
-    columns = {row["name"] for row in conn.execute("PRAGMA table_info(workflows)").fetchall()}
-    for name, ddl in {
-        "paused_from": "ALTER TABLE workflows ADD COLUMN paused_from TEXT DEFAULT ''",
-        "manual_owner": "ALTER TABLE workflows ADD COLUMN manual_owner TEXT DEFAULT ''",
-        "control_reason": "ALTER TABLE workflows ADD COLUMN control_reason TEXT DEFAULT ''",
-        "created_by": "ALTER TABLE workflows ADD COLUMN created_by TEXT DEFAULT ''",
-        "owner_role": "ALTER TABLE workflows ADD COLUMN owner_role TEXT DEFAULT ''",
-        "org_id": "ALTER TABLE workflows ADD COLUMN org_id TEXT DEFAULT 'demo'",
-    }.items():
-        if name not in columns:
-            try:
-                conn.execute(ddl)
-            except sqlite3.OperationalError as exc:
-                if "duplicate column" not in str(exc).lower():
-                    raise
-
-
-def _ensure_handoff_columns(conn: sqlite3.Connection) -> None:
-    columns = {row["name"] for row in conn.execute("PRAGMA table_info(handoffs)").fetchall()}
-    for name, ddl in {
-        "assignee": "ALTER TABLE handoffs ADD COLUMN assignee TEXT DEFAULT ''",
-        "assigned_by": "ALTER TABLE handoffs ADD COLUMN assigned_by TEXT DEFAULT ''",
-        "assigned_at": "ALTER TABLE handoffs ADD COLUMN assigned_at TEXT DEFAULT ''",
-    }.items():
-        if name not in columns:
-            try:
-                conn.execute(ddl)
-            except sqlite3.OperationalError as exc:
-                if "duplicate column" not in str(exc).lower():
-                    raise
-
-
-
-def _ensure_reminder_columns(conn: sqlite3.Connection) -> None:
-    columns = {row["name"] for row in conn.execute("PRAGMA table_info(reminders)").fetchall()}
-    for name, ddl in {
-        "source": "ALTER TABLE reminders ADD COLUMN source TEXT DEFAULT ''",
-        "dedupe_key": "ALTER TABLE reminders ADD COLUMN dedupe_key TEXT DEFAULT ''",
-        "org_id": "ALTER TABLE reminders ADD COLUMN org_id TEXT DEFAULT 'demo'",
-    }.items():
-        if name not in columns:
-            try:
-                conn.execute(ddl)
-            except sqlite3.OperationalError as exc:
-                if "duplicate column" not in str(exc).lower():
-                    raise
-
+def _connect() -> "CompatConnection":
+    return connect()
 
 
 def _json(value: Any) -> str:
@@ -453,7 +273,7 @@ def decide_approval(approval_id: str, decision: str, decided_by: str = "human", 
     return item
 
 
-def _recompute_workflow_status(conn: sqlite3.Connection, workflow_id: str) -> None:
+def _recompute_workflow_status(conn: "CompatConnection", workflow_id: str) -> None:
     rows = conn.execute("SELECT status FROM approvals WHERE workflow_id=?", (workflow_id,)).fetchall()
     statuses = [row["status"] for row in rows]
     if not statuses:
@@ -654,7 +474,7 @@ def ack_reminder(reminder_id: str, actor: str = "") -> dict[str, Any]:
     return dict(updated)
 
 
-def _handoff_row(row: sqlite3.Row) -> dict[str, Any]:
+def _handoff_row(row: Any) -> dict[str, Any]:
     item = dict(row)
     item["payload"] = _loads(item.pop("payload_json", "{}"), {})
     return item

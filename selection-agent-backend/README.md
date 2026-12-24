@@ -24,19 +24,19 @@
 | 基础容错 | Pydantic 入参校验、JSON 解析失败错误回灌、连续失败转人工复核、步数熔断兜底 |
 | 多轮运营对话 + 知识检索 | React 中置对话页 + 左侧历史对话 + 对话内工作台；`search_knowledge` 支持「这个裙子会不会压货」等问法 |
 | 上新工作流 | Listing Planner → Content Creator → Compliance Reviewer，生成检查清单、任务草案、内容草案、合规预审；支持同步与 SSE handoff |
-| 统一工作流与审批 | SQLite `workflows.sqlite3` 存储 Workflow / Step / Event / Artifact / Evidence / Approval；支持审批队列、审批 diff、状态机和步骤回放 |
+| 统一工作流与审批 | 平台库存储 Workflow / Step / Event / Artifact / Evidence / Approval（SQLite/PostgreSQL）；支持审批队列、审批 diff、状态机和步骤回放 |
 | 上线复盘 | Review Analyst 对比上新基线与实际销量/退货率/评分，生成复盘发现、规则建议和审批项 |
 | 用量统计 | DeepSeek 响应 usage 累计到选品/上新步骤，按可配置费率估算成本；未配置费率时明确显示 |
 | 行业包 | 服装/美妆/3C/通用共用同一套 Agent 与工作流；包内配置选品场景、风险规则、样例、知识库、上新检查、评价主题和复盘阈值 |
 | 市场对比（方案 C） | 读取两组平台导出 CSV，比较价格/销量/评分/评价数/退货率/评价主题，生成推荐结论与审批工作流；不自动爬取平台 |
-| 关系型工作区 | Product / Material / Task / AgentRun / Feedback 使用同一 SQLite 数据库；旧 `ops_workspace.json` 首次读取时自动迁移 |
+| 关系型工作区 | Product / Material / Task / AgentRun / Feedback 使用同一平台库（SQLite/PostgreSQL）；旧 `ops_workspace.json` 首次读取时自动迁移 |
 | 全链路用量 | 入口路由、Agent 主循环、聊天理解/表达、运营对话都通过请求级 usage scope 统计 token 与估算成本 |
 | 工作流控制 | 支持暂停、恢复、人工接管；审批支持备注和批量通过/拒绝 |
 | 外部连接器 | 发布网关、客服 feed、竞品 feed 默认关闭；通过环境变量配置，令牌不返回前端 |
 | 角色登录与权限 | 同一后端、HttpOnly Cookie 会话、角色/动作权限；运营/上新/主决策/管理员四类工作台；默认演示账号仅用于本地 |
 | 选品到上新交接 | 主决策审批选品后自动生成 handoff 任务；上新岗接手并生成上新工作流；运营不执行上架 |
 | 主决策管理 | 全局工作流/报告/审批查看、催办提醒、任务优先级、只读管理 Agent 对话 |
-| 测试与评测 | 168 个 pytest（含角色登录、权限、交接、催办、审批、市场、用量、真实 tool-calling、会话记忆、平台库、队列/调度、审计和 SSE 等）+ 18 条选品评测 + 10 条 Copilot 评测 |
+| 测试与评测 | 170 个 pytest（含角色登录、权限、交接、催办、审批、市场、用量、真实 tool-calling、会话记忆、平台库、队列/调度、审计和 SSE 等）+ 18 条选品评测 + 10 条 Copilot 评测 |
 
 ---
 
@@ -121,7 +121,7 @@ DB_ROW_LIMIT=5000
 
 ```bash
 cd backend
-python -m pytest tests -q          # 168 个单元/集成测试（固定 mock 模式，不调真实 API）
+python -m pytest tests -q          # 170 个单元/集成测试（固定 mock 模式，不调真实 API）
 python -m tests.eval.run_eval      # 18 条迷你评测集，输出 runs/eval/eval_report.json
 python -m app.scripts.export_handoff --run-json runs/<session>.json --out runs/handoff
 ```
@@ -239,7 +239,7 @@ demo/
 
 ## 十、统一工作流、审批与上线复盘
 
-当前新功能围绕统一工作流存储实现，数据库位于 `backend/runs/workflows.sqlite3`（运行数据，不提交 Git）。
+当前统一工作流与工作区存储在平台库 `backend/runs/platform.sqlite3`（可由 `PLATFORM_DATABASE_URL` 切换 PostgreSQL）；旧 `workflows.sqlite3` 通过 `python -m app.legacy_migration` 复制。
 
 ### 数据表
 
@@ -383,12 +383,12 @@ demo/
 
 ## 十七、平台库、异步任务、审计与评测
 
-- 平台库：`app/platform_db.py`（SQLAlchemy）管理 `audit_logs`、`background_jobs`、`scheduler_leases`、`copilot_threads`、`copilot_messages`、`eval_runs`；默认 `runs/platform.sqlite3`，`PLATFORM_DATABASE_URL=postgresql+psycopg://...` 切换 PostgreSQL。
-- 迁移：`python -m alembic upgrade head`；CI 的 `postgres` job 使用 PostgreSQL 16 验证同一迁移。
+- 平台库：`app/platform_db.py`（SQLAlchemy）管理工作流/审批/交接/工作区/AgentRun 和 `audit_logs`、`background_jobs`、`scheduler_leases`、`copilot_threads`、`copilot_messages`、`eval_runs`；默认 `runs/platform.sqlite3`，`PLATFORM_DATABASE_URL=postgresql+psycopg://...` 切换 PostgreSQL。
+- 迁移：`python -m alembic upgrade head`；CI 的 `postgres` job 使用 PostgreSQL 16 验证同一迁移并执行工作流/审批/工作区 CRUD。
 - 队列：`app/jobs.py` 支持 dedupe key、claim、完成、失败重试和退避；`GET /api/jobs` 查看组织任务。
 - 独立 SLA：设置 `SLA_SCHEDULER_MODE=external` 后，由 `python -m app.scheduler` 入队，`python -m app.worker` 消费 `sla_escalation` 任务；`scheduler_leases` 防多实例重复调度。
 - 可观测性：`X-Request-ID`、JSON 日志、`OTEL_ENABLED=1` 时 OpenTelemetry FastAPI 追踪。
 - 审计：登录、Copilot、审批、确认、交接、催办、SLA、工作流控制写入 `audit_logs`；`GET /api/audit/logs` 按组织隔离，前端“审计日志”页独立懒加载。
 - 评测：`app/copilot_eval.py` + `evals/copilot_cases.json` + `evals/fixtures/`；`python -m app.copilot_eval --mode mock|live`；`POST /api/jobs/copilot-eval` 可异步触发，`GET /api/jobs/copilot-eval/latest` 读取最新报告。
 - 本轮 live 评测 10/10：工具选择 1.0、动作准确率 1.0、错误动作率 0.0、groundedness 1.0、平均延迟约 5.1s；未配置 LLM 单价时成本记 0。
-- 边界：工作流、审批、交接、工作区仍是 SQLite 存储；平台库是审计/队列/调度/Copilot 记忆/评测的 PostgreSQL 迁移边界。
+- 工作流、审批、交接、工作区、AgentRun 也已迁入平台库；旧 `workflows.sqlite3` 用 `python -m app.legacy_migration` 幂等复制到平台库。
