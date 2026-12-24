@@ -8,8 +8,10 @@ import { fetchIndustryPacks, type IndustryPack } from './industryApi'
 import type { AuthUser } from './authApi'
 import AppIcon from './icons'
 import AssistantHome from './AssistantHome'
-import { updateAssistantTask, type AssistantPlan } from './assistantApi'
+import { fetchAssistantTasks, type AssistantPlan, type AssistantTask } from './assistantApi'
 import AssistantTaskCenter from './AssistantTaskCenter'
+import NotificationCenter from './NotificationCenter'
+import { taskNeedsAttention } from './assistantTaskStatus'
 import SelectionResultPanel, { type SelectionResult } from './features/selection/SelectionResultPanel'
 import { numText, pctText, riskColor, usageText } from './features/selection/format'
 import VoicePanel, { type Feedback, type VoiceResult } from './features/voice/VoicePanel'
@@ -123,8 +125,10 @@ function isDefaultThreadTitle(title: string): boolean {
 
 export default function App({ user, onLogout }: { user: AuthUser; onLogout: () => Promise<void> }) {
   const [page, setPage] = useState<Page>('assistant')
-  const [activeAssistantTaskId, setActiveAssistantTaskId] = useState<string | null>(null)
   const [assistantSettingsRequest, setAssistantSettingsRequest] = useState(false)
+  const [notificationOpen, setNotificationOpen] = useState(false)
+  const [notificationLoading, setNotificationLoading] = useState(false)
+  const [notificationTasks, setNotificationTasks] = useState<AssistantTask[]>([])
   const [tab, setTab] = useState<Tab>('chat')
   const [llmMode, setLlmMode] = useState<string | null>(null)
   const [selectionResult, setSelectionResult] = useState<SelectionResult | null>(() => readJson(SELECTION_RESULT_KEY, null))
@@ -306,6 +310,21 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
   const openAssistantSettings = () => {
     setAssistantSettingsRequest(true)
     setPage('assistant')
+  }
+  const refreshNotifications = async () => {
+    setNotificationOpen(true)
+    setNotificationLoading(true)
+    try {
+      const jobs: Promise<unknown>[] = [
+        loadMyReminders(),
+        loadHandoffs(),
+        fetchAssistantTasks(10).then(setNotificationTasks).catch(() => setNotificationTasks([])),
+      ]
+      if (user.permissions.includes('approval:read_all')) jobs.push(loadApprovals('pending'))
+      await Promise.allSettled(jobs)
+    } finally {
+      setNotificationLoading(false)
+    }
   }
 
   const openPage = (next: Page) => {
@@ -1647,7 +1666,7 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
 
   const renderWorkspace = () => (
     <div className="wb-page-stack">
-      <AssistantTaskCenter onNavigate={openPage} />
+      <AssistantTaskCenter onNavigate={openPage} context={assistantContext} />
       <div className="wb-section-heading"><b>运营任务</b><span>材料、待办和最近运行</span></div>
       <Card className="ops-panel" size="small" title="当前商品" extra={<Tag>{currentProduct ? currentProduct.sku : '未添加'}</Tag>}>
         {currentProduct
@@ -2023,29 +2042,91 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
     return renderOperatorHome()
   }
 
-  useEffect(() => {
-    if (!activeAssistantTaskId || selectionLoading || !selectionResult) return
-    const taskId = activeAssistantTaskId
-    setActiveAssistantTaskId(null)
-    void updateAssistantTask(taskId, { status: 'waiting_confirmation', workflowId: selectionResult.sessionId }).catch(() => undefined)
-  }, [activeAssistantTaskId, selectionLoading, selectionResult])
-
-  const launchAssistantPlan = (plan: AssistantPlan, assistantGoal: string, assistantTaskId?: string) => {
+  const assistantContext = {
+    industry_pack: packId,
+    selection: selectionResult ? {
+      session_id: selectionResult.sessionId,
+      status: selectionResult.status,
+      confirmed: selectionConfirmed,
+      report: selectionResult.report,
+    } : null,
+    selection_report: selectionResult?.report,
+    selection_raw_text: listingContext.slice(-12000),
+    materials,
+    feedback: feedbackItems,
+    listing_sku: listingSku,
+    channel,
+    handoff_id: handoffId || undefined,
+    listing_workflow_id: listingWorkflowId,
+    listing: {
+      workflow_id: listingWorkflowId,
+      sku: listingSku,
+      channel,
+      result: listingResult,
+    },
+    market: marketDrafts[0] && marketDrafts[1] ? {
+      platform: marketPlatform,
+      category: marketCategory,
+      source_note: marketSourceNote,
+      segments: [0, 1].map(index => ({
+        name: marketNames[index],
+        file_name: marketDrafts[index]?.fileName || '',
+        headers: marketDrafts[index]?.headers || [],
+        rows: marketDrafts[index]?.rows || [],
+      })),
+    } : null,
+    market_segments: marketDrafts[0] && marketDrafts[1] ? [0, 1].map(index => ({
+      name: marketNames[index],
+      file_name: marketDrafts[index]?.fileName || '',
+      headers: marketDrafts[index]?.headers || [],
+      rows: marketDrafts[index]?.rows || [],
+    })) : [],
+    review: reviewWorkflowId ? {
+      workflow_id: reviewWorkflowId,
+      actual_units_sold: reviewUnits.trim() === '' ? null : Number(reviewUnits),
+      actual_return_rate: reviewReturnRate.trim() === '' ? null : Number(reviewReturnRate) / 100,
+      actual_rating: reviewRating.trim() === '' ? null : Number(reviewRating),
+      period_days: 30,
+      notes: reviewNotes,
+    } : null,
+  }
+  const launchAssistantPlan = (plan: AssistantPlan, assistantGoal: string, assistantTaskId?: string, task?: AssistantTask) => {
     if (!plan.available) { message.warning(plan.message); return }
     message.info(plan.message)
+    const payload = (task?.result || {}) as Record<string, any>
+    if (payload.selection) {
+      setSelectionResult({ ...payload.selection, createdAt: Date.now() } as SelectionResult)
+      setSelectionConfirmed(false)
+    }
+    if (payload.listing) {
+      const next = payload.listing as ListingResult
+      setListingResult(next)
+      setListingWorkflowId(next.workflow_id || null)
+    }
+    if (payload.market) setMarketResult(payload.market as MarketComparisonResult)
+    if (payload.voice) setVoiceResult(payload.voice as VoiceResult)
+    if (payload.review) setReviewResult(payload.review as ReviewResult)
     if (plan.route === 'selection') {
       setPage('selection')
-      setTab('chat')
+      setTab(payload.selection ? 'result' : 'chat')
       setOpsQuestion(assistantGoal)
-      if (plan.autoRun) {
-        setActiveAssistantTaskId(assistantTaskId ?? null)
-        void runSelectionPipeline({ message: assistantGoal })
-      }
       return
     }
     if (plan.route === 'management') {
       setPage('management')
       setManagementQuestion(assistantGoal)
+      return
+    }
+    if (plan.route === 'listing') {
+      setPage('listing')
+      setTab(payload.listing ? 'result' : 'chat')
+      setOpsQuestion(assistantGoal)
+      return
+    }
+    if (plan.route === 'market' || plan.route === 'voice' || plan.route === 'review') {
+      setPage(plan.route)
+      setTab(payload.market || payload.voice || payload.review ? 'result' : 'chat')
+      setOpsQuestion(assistantGoal)
       return
     }
     if (isDomainPage(plan.route)) {
@@ -2066,27 +2147,27 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
     }
   }
 
-  if (page === 'assistant') {
-    return <AssistantHome
-      user={user}
-      activePack={activePack}
-      backendReady={backendReady}
-      llmMode={llmMode}
-      taskCount={tasks.filter(task => task.status === '待处理').length}
-      approvalCount={approvals.length}
-      onNavigate={openPage}
-      onLaunch={launchAssistantPlan}
-      onUpload={onUpload}
-      onProfessional={() => setPage('home')}
-      onOpenWorkflows={openAssistantWorkflows}
-      industryPacks={industryPacks}
-      packId={packId}
-      onSwitchPack={switchPack}
-      onLogout={onLogout}
-      requestSettings={assistantSettingsRequest}
-      onSettingsRequestHandled={() => setAssistantSettingsRequest(false)}
-    />
-  }
+  const renderAssistant = () => <AssistantHome
+    embedded
+    user={user}
+    activePack={activePack}
+    backendReady={backendReady}
+    llmMode={llmMode}
+    taskCount={tasks.filter(task => task.status === '待处理').length}
+    approvalCount={approvals.length}
+    onNavigate={openPage}
+    onLaunch={launchAssistantPlan}
+    onUpload={onUpload}
+    onProfessional={() => setPage('home')}
+    onOpenWorkflows={openAssistantWorkflows}
+    industryPacks={industryPacks}
+    packId={packId}
+    onSwitchPack={switchPack}
+    onLogout={onLogout}
+    requestSettings={assistantSettingsRequest}
+    onSettingsRequestHandled={() => setAssistantSettingsRequest(false)}
+    context={assistantContext}
+  />
 
   const content = showTabs
     ? tab === 'chat' ? renderConversation()
@@ -2094,6 +2175,7 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
         : tab === 'evidence' ? renderEvidence()
           : tab === 'collab' ? renderCollab()
             : renderRunTab()
+    : page === 'assistant' ? renderAssistant()
     : page === 'voice' ? <div className="wb-page-stack">{renderFeedbackCard()}{renderConversation()}</div>
     : isConversationPage ? renderConversation()
       : page === 'home' ? renderHome()
@@ -2108,6 +2190,7 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
                       : page === 'automation' ? <Suspense fallback={<div className="wb-page-stack"><Card className="ops-panel" size="small"><Skeleton active paragraph={{ rows: 6 }} /></Card></div>}><AutomationPage onOpenWorkflow={id => void openWorkflowDetail(id)} /></Suspense>
                         : renderMore()
 
+  const notificationCount = approvals.length + myReminders.length + notificationTasks.filter(task => taskNeedsAttention(task.status)).length
   const systemPopover = <div className="wb-system-popover">
     <div><span><AppIcon name="server" size={16} />本机服务</span><b className={backendReady ? 'ok' : 'off'}>{backendReady ? '已连接' : '未连接'}</b></div>
     <div><span><AppIcon name="model" size={16} />模型</span><b>{llmMode || '待检测'}</b></div>
@@ -2116,19 +2199,20 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
   </div>
 
   return <div className="ops-shell">
+    <a href="#wb-main" className="wb-skip-link">跳到主要内容</a>
     <div className="ops-ai-layout wb-layout">
       <aside id="wb-sidebar" className={`ops-ai-sidebar wb-sidebar ${sidebarOpen ? 'open' : ''}`}>
         <div className="wb-brand"><span className="ops-mark"><AppIcon name="assistant" size={19} /></span><div><b>运营 Agent</b><small>多行业商品运营 AI 助手</small></div></div>
         <div className="wb-pack-switch"><span>行业包</span><Select size="small" value={industryPacks.some(pack => pack.id === packId) ? packId : undefined} options={industryPacks.map(pack => ({ value: pack.id, label: `${pack.short_name || pack.name} · ${pack.name}` }))} onChange={value => switchPack(value)} aria-label="行业包" /></div>
         <div className="wb-nav">
-          {roleNavigation[user.role].primary.map(module => <button type="button" key={module.id} className={`wb-nav-item ${page === module.id ? 'active' : ''}`} onClick={() => openPage(module.id)}>
+          {roleNavigation[user.role].primary.map(module => <button type="button" key={module.id} className={`wb-nav-item ${page === module.id ? 'active' : ''}`} aria-current={page === module.id ? 'page' : undefined} onClick={() => openPage(module.id)}>
             <span className="wb-nav-icon"><AppIcon name={module.icon} size={16} /></span><span>{module.label}</span><small>{module.hint}</small>
           </button>)}
         </div>
         <div className="wb-nav">
           {roleNavigation[user.role].secondary.map(module => {
             const active = page === module.id || (module.id === 'more' && (page === 'voice' || page === 'general'))
-            return <button type="button" key={module.id} className={`wb-nav-item ${active ? 'active' : ''}`} onClick={() => openPage(module.id)}>
+            return <button type="button" key={module.id} className={`wb-nav-item ${active ? 'active' : ''}`} aria-current={active ? 'page' : undefined} onClick={() => openPage(module.id)}>
               <span className="wb-nav-icon"><AppIcon name={module.icon} size={16} /></span><span>{module.label}</span>{module.id === 'approvals' && approvals.length > 0 && <small>{approvals.length}</small>}
             </button>
           })}
@@ -2155,13 +2239,17 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
         <div className="wb-user-card"><div><b>{user.name}</b><small>{user.role_label}</small></div><div className="wb-user-actions"><Button size="small" onClick={openAssistantSettings}>设置</Button><Button size="small" onClick={() => void onLogout()}>退出</Button></div></div>
       </aside>
       {sidebarOpen && <button type="button" className="wb-sidebar-overlay" aria-label="关闭导航菜单" onClick={() => setSidebarOpen(false)} />}
-      <main className="wb-main">
+      <main id="wb-main" className="wb-main">
         <header className="ops-header wb-topbar">
           <button type="button" className="wb-menu-btn" aria-label="打开导航菜单" aria-expanded={sidebarOpen} aria-controls="wb-sidebar" onClick={() => setSidebarOpen(true)}><AppIcon name="menu" size={20} /></button>
           <div className="wb-title"><span className="wb-title-icon"><AppIcon name={pageIcons[page]} size={20} /></span><div><b>{headerTitle}</b><small>{pageDescriptions[page]}</small></div></div>
           <div className="wb-topbar-meta">
             {activePack && <Tag className="wb-chip wb-chip-pack"><AppIcon name="layers" size={14} />{activePack.name}</Tag>}
+            {llmMode && <Tag className="wb-chip"><AppIcon name="model" size={14} />{/deepseek/i.test(llmMode) ? 'DeepSeek' : llmMode}</Tag>}
             {isConversationPage && <Tag className="wb-chip"><AppIcon name="chat" size={14} />对话模式</Tag>}
+            <button type="button" className="wb-chip wb-notification-button" aria-label={`通知中心${notificationCount ? `，${notificationCount} 条待处理` : ''}`} onClick={() => void refreshNotifications()}>
+              <AppIcon name="bell" size={14} />{notificationCount > 0 ? notificationCount : '通知'}
+            </button>
             <Popover content={systemPopover} trigger="click" placement="bottomRight" overlayClassName="wb-system-popover-overlay">
               <button type="button" className={`wb-chip wb-chip-system ${backendReady ? 'on' : 'off'}`} aria-label="查看系统状态">
                 <span className="wb-chip-dot" /><AppIcon name="server" size={14} />{backendReady ? '系统正常' : '系统异常'}
@@ -2173,6 +2261,17 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
         <div className="wb-content">{page === 'selection' && user.role === 'operator' && renderSelectionSteps()}{content}</div>
       </main>
     </div>
+    <NotificationCenter
+      open={notificationOpen}
+      approvals={approvals}
+      reminders={myReminders}
+      handoffs={handoffs}
+      tasks={notificationTasks}
+      loading={notificationLoading}
+      onClose={() => setNotificationOpen(false)}
+      onRefresh={() => void refreshNotifications()}
+      onNavigate={openPage}
+    />
     <input ref={inputRef} type="file" accept=".txt,.md,.csv" hidden onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void onUpload(file) }} />
     <input ref={feedbackFileRef} type="file" accept=".csv" hidden onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void importFeedbackCsv(file) }} />
     <input ref={marketFileRefA} type="file" accept=".csv" hidden onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void importMarketCsv(file, 0) }} />

@@ -187,11 +187,20 @@ OTEL_EXPORTER_OTLP_ENDPOINT=
 
 调度：`competitor_monitor` 和 `automation_cycle` 由 scheduler 按日去重入队，worker 执行并写审计；`SLA_SCHEDULER_MODE=inline|external|off` 仍统一控制调度。
 
+## 7. AI 助理：规划、执行、任务与统一壳层
+
+- **统一 AppShell**：AI 首页不再渲染自己的侧栏/顶栏，作为内容页嵌入工作台壳层；顶栏聚合模型、连接器和通知中心，缺少权限的入口继续锁定。
+- **LLM 结构化规划**：`assistant_planner.py` 根据角色、行业包、最近选品/上新、材料、客服样本、市场 CSV 和工作流状态选择技能，输出 missing_inputs/questions；DeepSeek 不可用时回退关键词规划。
+- **上下文与追问**：任务保存 `context_json`；缺输入时任务进入 `needs_input`，AI 首页不跳转，任务中心可补充输入并重新规划；`POST /api/assistant/tasks/{id}/continue` 继续执行。
+- **AssistantRunner**：选品、上新、市场、客服、复盘复用现有 Agent/工作流服务真实执行，返回 workflow_id、结果和状态；选品进入运营确认，上新/市场/复盘进入审批，客服归因完成；不自动审批或发布。
+- **任务中心**：列表增加服务端 `page/page_size/total/has_more/summary`，支持服务端状态筛选和搜索；取消/补充输入继续走状态机与审计。
+- **通知中心与可访问性**：顶栏通知聚合待审批、催办、AI 任务待处理和新交接；移动端保留侧栏抽屉；修复嵌入 AI 首页的嵌套 main，增加 skip link、aria-label 和 nav aria-current。
+
 ## 验证
 
 ```text
-backend pytest：179 passed
-browser Playwright：12 passed
+backend pytest：199 passed
+browser Playwright：16 passed
 frontend tsc -b：通过
 frontend vite build：通过
 Alembic upgrade head：通过

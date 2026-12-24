@@ -25,6 +25,9 @@ export type AssistantTask = {
   message: string
   workflowId: string | null
   requiredInputs: string[]
+  missingInputs: string[]
+  questions: string[]
+  planner: string
   autoRun: boolean
   result: Record<string, unknown> | null
   createdAt: string
@@ -40,6 +43,8 @@ export type AssistantPlan = {
   message: string
   route: Page
   requiredInputs: string[]
+  missingInputs: string[]
+  questions: string[]
   autoRun: boolean
   suggestedPrompt: string
   planner: string
@@ -69,6 +74,9 @@ type RawTask = {
   message: string
   workflow_id: string | null
   required_inputs?: string[]
+  missing_inputs?: string[]
+  questions?: string[]
+  planner?: string
   auto_run?: boolean
   result?: Record<string, unknown> | null
   created_at: string
@@ -84,6 +92,8 @@ type RawPlan = {
   message: string
   route: Page
   required_inputs: string[]
+  missing_inputs?: string[]
+  questions?: string[]
   auto_run: boolean
   suggested_prompt: string
   planner: string
@@ -114,6 +124,8 @@ function mapPlan(payload: RawPlan): AssistantPlan {
     message: payload.message,
     route: payload.route,
     requiredInputs: payload.required_inputs,
+    missingInputs: payload.missing_inputs ?? [],
+    questions: payload.questions ?? [],
     autoRun: payload.auto_run,
     suggestedPrompt: payload.suggested_prompt,
     planner: payload.planner,
@@ -132,6 +144,9 @@ function mapTask(raw: RawTask): AssistantTask {
     message: raw.message,
     workflowId: raw.workflow_id,
     requiredInputs: raw.required_inputs ?? [],
+    missingInputs: raw.missing_inputs ?? [],
+    questions: raw.questions ?? [],
+    planner: raw.planner ?? 'keyword',
     autoRun: Boolean(raw.auto_run),
     result: raw.result ?? null,
     createdAt: raw.created_at,
@@ -161,23 +176,47 @@ export async function fetchAssistantSkills(): Promise<{ skills: AssistantSkill[]
   }
 }
 
-export async function planAssistantTask(message: string, skillId?: string): Promise<AssistantPlan> {
+export async function planAssistantTask(message: string, skillId?: string, context?: Record<string, unknown>): Promise<AssistantPlan> {
   const payload = await request<RawPlan>('/api/assistant/plan', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message, skill_id: skillId || undefined }),
+    body: JSON.stringify({ message, skill_id: skillId || undefined, context }),
   })
   return mapPlan(payload)
 }
 
 
-export async function createAssistantTask(message: string, skillId?: string): Promise<{ task: AssistantTask; plan: AssistantPlan }> {
+export async function createAssistantTask(message: string, skillId?: string, context?: Record<string, unknown>): Promise<{ task: AssistantTask; plan: AssistantPlan }> {
   const payload = await request<{ task: RawTask; plan: RawPlan }>('/api/assistant/tasks', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message, skill_id: skillId || undefined }),
+    body: JSON.stringify({ message, skill_id: skillId || undefined, context }),
   })
   return { task: mapTask(payload.task), plan: mapPlan(payload.plan) }
+}
+
+export type AssistantTaskPage = {
+  tasks: AssistantTask[]
+  total: number
+  page: number
+  pageSize: number
+  hasMore: boolean
+  summary: { open: number; attention: number; total: number }
+}
+
+export async function fetchAssistantTaskPage(params: { page: number; pageSize: number; status?: string; q?: string }): Promise<AssistantTaskPage> {
+  const search = new URLSearchParams({ page: String(params.page), page_size: String(params.pageSize) })
+  if (params.status) search.set('status', params.status)
+  if (params.q) search.set('q', params.q)
+  const payload = await request<{ tasks: RawTask[]; total: number; page: number; page_size: number; has_more: boolean; summary: { open: number; attention: number; total: number } }>(`/api/assistant/tasks?${search.toString()}`)
+  return {
+    tasks: (payload.tasks ?? []).map(mapTask),
+    total: payload.total ?? 0,
+    page: payload.page ?? params.page,
+    pageSize: payload.page_size ?? params.pageSize,
+    hasMore: Boolean(payload.has_more),
+    summary: payload.summary ?? { open: 0, attention: 0, total: 0 },
+  }
 }
 
 export async function fetchAssistantTasks(limit = 8, filters?: { status?: string; q?: string }): Promise<AssistantTask[]> {
@@ -186,6 +225,15 @@ export async function fetchAssistantTasks(limit = 8, filters?: { status?: string
   if (filters?.q) params.set('q', filters.q)
   const payload = await request<{ tasks: RawTask[] }>(`/api/assistant/tasks?${params.toString()}`)
   return (payload.tasks ?? []).map(mapTask)
+}
+
+export async function continueAssistantTask(id: string, message: string, context?: Record<string, unknown>): Promise<{ task: AssistantTask; plan: AssistantPlan }> {
+  const payload = await request<{ task: RawTask; plan: RawPlan }>(`/api/assistant/tasks/${encodeURIComponent(id)}/continue`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message, context }),
+  })
+  return { task: mapTask(payload.task), plan: mapPlan(payload.plan) }
 }
 
 export async function updateAssistantTask(id: string, patch: { status?: string; workflowId?: string; result?: Record<string, unknown> }): Promise<AssistantTask> {

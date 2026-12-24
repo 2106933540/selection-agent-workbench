@@ -16,7 +16,7 @@ type Props = {
   taskCount: number
   approvalCount: number
   onNavigate: (page: Page) => void
-  onLaunch: (plan: AssistantPlan, goal: string, taskId?: string) => void
+  onLaunch: (plan: AssistantPlan, goal: string, taskId?: string, task?: AssistantTask) => void
   onUpload: (file: File) => void | Promise<void>
   onProfessional: () => void
   onOpenWorkflows: () => void
@@ -26,11 +26,13 @@ type Props = {
   onLogout: () => Promise<void> | void
   requestSettings?: boolean
   onSettingsRequestHandled?: () => void
+  embedded?: boolean
+  context?: Record<string, unknown>
 }
 
 const isManager = (role: string) => role === 'manager' || role === 'admin'
 
-export default function AssistantHome({ user, activePack, backendReady, llmMode, taskCount, approvalCount, onNavigate, onLaunch, onUpload, onProfessional, onOpenWorkflows, industryPacks, packId, onSwitchPack, onLogout, requestSettings, onSettingsRequestHandled }: Props) {
+export default function AssistantHome({ user, activePack, backendReady, llmMode, taskCount, approvalCount, onNavigate, onLaunch, onUpload, onProfessional, onOpenWorkflows, industryPacks, packId, onSwitchPack, onLogout, requestSettings, onSettingsRequestHandled, embedded = false, context = {} }: Props) {
   const [skills, setSkills] = useState<AssistantSkill[]>([])
   const [tasks, setTasks] = useState<AssistantTask[]>([])
   const [skillsError, setSkillsError] = useState('')
@@ -142,7 +144,7 @@ export default function AssistantHome({ user, activePack, backendReady, llmMode,
     setPlanning(true)
     setPlanError('')
     try {
-      const result = await createAssistantTask(message, selectedSkill?.id)
+      const result = await createAssistantTask(message, selectedSkill?.id, context)
       const plan = result.plan
       if (!plan.available) {
         setPlanError(plan.message)
@@ -150,14 +152,20 @@ export default function AssistantHome({ user, activePack, backendReady, llmMode,
         return
       }
       setTasks(current => [result.task, ...current].slice(0, 6))
-      onLaunch(plan, message, result.task.id)
+      if (result.task.status === 'needs_input' || plan.missingInputs.length) {
+        setPlanError(result.task.questions.length ? result.task.questions.map(item => `· ${item}`).join('\n') : plan.message)
+        setPlanning(false)
+        return
+      }
+      onLaunch(plan, message, result.task.id, result.task)
     } catch (error) {
       setPlanError((error as Error).message || 'AI 助理暂时无法理解这个任务，请稍后重试。')
       setPlanning(false)
     }
   }
 
-  return <div className="asst-shell">
+  return <div className={embedded ? 'asst-shell asst-embedded' : 'asst-shell'}>
+    {!embedded && <>
     <aside className={`asst-sidebar ${sidebarOpen ? 'open' : ''}`}>
       <div className="asst-brand">
         <span className="asst-brand-mark"><AppIcon name="assistant" size={19} /></span>
@@ -209,9 +217,10 @@ export default function AssistantHome({ user, activePack, backendReady, llmMode,
       </div>
     </aside>
     {sidebarOpen && <button type="button" className="asst-overlay" aria-label="关闭导航菜单" onClick={() => setSidebarOpen(false)} />}
+    </>}
 
-    <div className="asst-main">
-      <header className="asst-topbar">
+    <div className={embedded ? 'asst-embedded-main' : 'asst-main'}>
+      {!embedded && <header className="asst-topbar">
         <button type="button" className="asst-mobile-menu" aria-label="打开导航菜单" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(true)}><AppIcon name="menu" size={19} /></button>
         <div className="asst-workspace"><AppIcon name="layers" size={14} /><span>{activePack?.name ?? '当前行业包'}</span><span>·</span><b>{user.role_label}</b></div>
         <div className="asst-top-actions">
@@ -219,9 +228,9 @@ export default function AssistantHome({ user, activePack, backendReady, llmMode,
           <span className="asst-model-pill" title="DeepSeek 用于领域对话；首页意图路由当前为关键词匹配">领域模型 · {modelLabel}</span>
           <button type="button" className="asst-icon-button" aria-label="通知" onClick={() => go(isManager(user.role) ? 'approvals' : 'workspace')}><AppIcon name="bell" size={16} /></button>
         </div>
-      </header>
+      </header>}
 
-      <main className="asst-content">
+      <section className="asst-content" aria-label="AI 助理工作区">
         <section className="asst-hero">
           <div className="asst-orb-wrap">
             <div className="asst-orb-halo" />
@@ -305,7 +314,7 @@ export default function AssistantHome({ user, activePack, backendReady, llmMode,
             <span className={`asst-task-status ${task.status}`}>{taskStatusLabel(task.status)}</span>
           </button>)}</div> : <div className="asst-recent-empty">还没有 AI 任务。输入一个目标，我会把它保存为任务并选择技能。</div>}
         </section>
-      </main>
+      </section>
     </div>
     {settingsOpen && <AssistantSettings
       user={user}

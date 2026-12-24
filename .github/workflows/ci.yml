@@ -58,7 +58,7 @@ jobs:
           from sqlalchemy import inspect
           from app import platform_db
           tables = set(inspect(platform_db.get_engine()).get_table_names())
-          expected = {"audit_logs", "background_jobs", "copilot_threads", "copilot_messages", "scheduler_leases", "eval_runs", "workflows", "workflow_steps", "workflow_events", "artifacts", "evidence", "approvals", "handoffs", "reminders", "workspace_meta", "products", "materials", "tasks", "agent_runs", "feedback", "competitor_snapshots"}
+          expected = {"audit_logs", "background_jobs", "copilot_threads", "copilot_messages", "scheduler_leases", "eval_runs", "workflows", "workflow_steps", "workflow_events", "artifacts", "evidence", "approvals", "handoffs", "reminders", "workspace_meta", "products", "materials", "tasks", "agent_runs", "feedback", "competitor_snapshots", "assistant_tasks"}
           missing = expected - tables
           assert not missing, f"missing tables: {sorted(missing)}"
           print("postgres platform tables:", sorted(expected))
@@ -93,6 +93,25 @@ jobs:
           automation = automation_agent.run_automation_cycle()
           assert automation["workflow_id"].startswith("automation_") and automation["no_auto_publish"] is True
           print("postgres workflow/workspace/competitor/automation ok")
+          PY
+      - name: Exercise AI assistant tasks on PostgreSQL
+        env:
+          AUTH_DISABLED: "1"
+        run: |
+          python - <<'PY'
+          from fastapi.testclient import TestClient
+          from app.main import app
+          client = TestClient(app)
+          created = client.post("/api/assistant/tasks", json={
+              "message": "看看现在有哪些待审批",
+              "context": {"industry_pack": "apparel", "feedback": [{"id": "pg-f", "kind": "商品评价", "text": "尺码偏小"}]},
+          })
+          assert created.status_code == 200, created.text
+          task = created.json()["task"]
+          assert task["id"].startswith("task_")
+          listed = client.get("/api/assistant/tasks?page=1&page_size=5").json()
+          assert listed["total"] >= 1 and any(item["id"] == task["id"] for item in listed["tasks"])
+          print("postgres assistant tasks/context ok")
           PY
 
   frontend:

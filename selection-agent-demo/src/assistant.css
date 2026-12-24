@@ -283,3 +283,13 @@
 @media (max-width: 900px) {
   .asst-settings-panel { width: min(390px, 92vw); padding: 22px 18px 16px; }
 }
+
+/* Embedded inside the shared AppShell */
+.asst-shell.asst-embedded { position: static; inset: auto; z-index: auto; overflow: visible; display: block; min-height: 0; background: transparent; }
+.asst-shell.asst-embedded .asst-embedded-main { min-width: 0; width: 100%; }
+.asst-shell.asst-embedded .asst-content { flex: none; overflow: visible; padding: 30px 28px 24px; }
+@media (max-width: 900px) {
+  .asst-shell.asst-embedded .asst-content { padding: 22px 14px 18px; }
+}
+
+.asst-plan-error { white-space: pre-line; }

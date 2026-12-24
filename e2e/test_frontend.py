@@ -47,32 +47,32 @@ def open_agent_card(page: Page, name: str) -> None:
 
 def sign_in(page: Page, display_name: str) -> None:
     page.goto("/")
-    expect(page.get_by_role("heading", name="登录工作台")).to_be_visible(timeout=20_000)
-    page.locator(".auth-demo-item").filter(has_text=display_name).click()
-    # Ant Design 会在两个中文字符间插入视觉间距，按按钮结构选择更稳定。
-    page.locator(".auth-card button.ant-btn-primary").click()
+    expect(page.get_by_role("heading", name="账号登录")).to_be_visible(timeout=20_000)
+    page.locator(".login-demo summary").click()
+    page.locator(".login-demo-item").filter(has_text=display_name).click()
+    page.locator(".login-primary").click()
 
 
-def test_login_exposes_demo_roles_and_theme_persists(page: Page) -> None:
+def test_login_exposes_demo_accounts_and_role_selection(page: Page) -> None:
     page.goto("/")
-    expect(page.get_by_role("heading", name="登录工作台")).to_be_visible(timeout=20_000)
-    expect(page.locator(".auth-demo-item")).to_have_count(6)
-
-    page.get_by_role("radio", name=re.compile("暮紫")).click()
-    expect(page.locator("html")).to_have_attribute("data-theme", "violet")
-    assert page.evaluate("() => localStorage.getItem('ops-agent.theme-color.v1')") == "violet"
-
-    page.reload()
-    expect(page.get_by_role("heading", name="登录工作台")).to_be_visible(timeout=20_000)
-    expect(page.locator("html")).to_have_attribute("data-theme", "violet")
-    expect(page.get_by_role("radio", name=re.compile("暮紫"))).to_have_attribute("aria-checked", "true")
+    expect(page.get_by_role("heading", name="账号登录")).to_be_visible(timeout=20_000)
+    page.locator(".login-demo summary").click()
+    expect(page.locator(".login-demo-item")).to_have_count(6)
+    page.locator(".login-demo-item").filter(has_text="运营-小张").click()
+    expect(page.get_by_label("账号")).to_have_value("operator")
+    expect(page.get_by_label("身份")).to_have_value("operator")
+    page.locator(".login-primary").click()
+    expect(page.get_by_role("heading", name=re.compile("Hello"))).to_be_visible(timeout=20_000)
 
 
-def test_operator_lands_in_role_scoped_workbench(page: Page) -> None:
+def test_operator_lands_on_ai_assistant_home(page: Page) -> None:
     sign_in(page, "运营-小张")
-    expect(page.get_by_role("button", name="开始一次选品分析", exact=True)).to_be_visible(timeout=20_000)
-    expect(page.get_by_text("运营工作台", exact=False).first).to_be_visible()
-    expect(page.get_by_text("管理总览", exact=True)).to_have_count(0)
+    expect(page.get_by_role("heading", name=re.compile("Hello"))).to_be_visible(timeout=20_000)
+    expect(page.get_by_role("button", name=re.compile("AI 助理"))).to_be_visible()
+    expect(page.get_by_role("button", name=re.compile("管理总览"))).to_have_count(0)
+    expect(page.locator(".asst-shell.asst-embedded")).to_be_visible()
+    expect(page.locator(".wb-sidebar")).to_have_count(1)
+    expect(page.locator(".asst-sidebar")).to_have_count(0)
 
 
 def test_copilot_history_restores_from_server_threads(page: Page) -> None:
@@ -117,6 +117,7 @@ def test_manager_can_open_audit_log(page: Page) -> None:
 
 def test_manager_overview_cards_and_lazy_views(page: Page) -> None:
     sign_in(page, "主决策-王总")
+    page.get_by_role("button", name=re.compile("管理总览")).click()
     expect(page.get_by_text("管理总览", exact=True).first).to_be_visible(timeout=20_000)
     expect(page.get_by_text("SLA 自动升级", exact=True)).to_be_visible()
     expect(page.get_by_text("待审批", exact=True).first).to_be_visible()
@@ -175,10 +176,11 @@ def test_production_bundle_loads_management_chunks_on_demand(page: Page) -> None
     page.on("request", lambda request: requests.append(request.url))
 
     page.goto("/")
-    expect(page.get_by_role("heading", name="登录工作台")).to_be_visible(timeout=20_000)
+    expect(page.get_by_role("heading", name="账号登录")).to_be_visible(timeout=20_000)
     assert not any(Path(url.split("?")[0]).name.startswith("App-") for url in requests), "登录页不应加载工作台 App chunk"
 
     sign_in(page, "主决策-王总")
+    page.get_by_role("button", name=re.compile("管理总览")).click()
     expect(page.get_by_text("SLA 自动升级", exact=True)).to_be_visible(timeout=20_000)
     assert any(Path(url.split("?")[0]).name.startswith("App-") for url in requests), "登录后应加载 App chunk"
     assert any("ManagementSlaCard-" in url for url in requests), "SLA 卡片应按需加载"
@@ -296,3 +298,100 @@ def test_connector_page_replaces_duplicate_more_entries(page: Page) -> None:
     expect(page.get_by_text("快速入口", exact=True)).to_have_count(0)
     expect(page.get_by_text("客服样本", exact=True)).to_have_count(0)
     expect(page.get_by_text("更多", exact=True)).to_have_count(0)
+
+def _raw_task(index: int, status: str = "routed") -> dict:
+    return {
+        "id": f"task_{index}",
+        "title": f"分页任务 {index}",
+        "goal": f"分页任务 {index}",
+        "skill_id": "selection",
+        "skill_label": "选品分析",
+        "route": "selection",
+        "status": status,
+        "message": "等待处理",
+        "workflow_id": None,
+        "required_inputs": [],
+        "missing_inputs": [],
+        "questions": [],
+        "planner": "llm",
+        "auto_run": False,
+        "result": None,
+        "created_at": "2026-12-24T08:00:00+00:00",
+        "updated_at": "2026-12-24T08:00:00+00:00",
+    }
+
+
+def test_ai_assistant_asks_for_missing_inputs(page: Page) -> None:
+    skill = {
+        "id": "listing", "label": "商品上新", "description": "生成上新方案", "route": "listing",
+        "icon": "listing", "permission": "listing:prepare", "permission_label": "上新准备权限",
+        "required_inputs": ["目标 SKU"], "examples": ["把 SKU 做成上新方案"], "available": True,
+    }
+    missing = {
+        "task": {
+            **_raw_task(1, "needs_input"),
+            "skill_id": "listing", "skill_label": "商品上新", "route": "listing",
+            "required_inputs": ["目标 SKU"], "missing_inputs": ["目标 SKU"],
+            "questions": ["请补充：目标 SKU"], "message": "还需要补充目标 SKU",
+        },
+        "plan": {
+            "skill": skill, "skill_id": "listing", "available": True, "confidence": 0.88,
+            "matched_keywords": [], "message": "还需要补充目标 SKU", "route": "listing",
+            "required_inputs": ["目标 SKU"], "missing_inputs": ["目标 SKU"],
+            "questions": ["请补充：目标 SKU"], "auto_run": False,
+            "suggested_prompt": "把 SKU-A 做成淘宝上新方案", "planner": "llm",
+        },
+    }
+
+    def fulfill(route):
+        if route.request.method == "GET":
+            route.fulfill(status=200, content_type="application/json", body='{"tasks": []}')
+        else:
+            route.fulfill(status=200, content_type="application/json", body=json.dumps(missing, ensure_ascii=False))
+
+    page.route("**/api/assistant/tasks**", fulfill)
+    sign_in(page, "运营-小张")
+    page.locator(".asst-composer-input").fill("把 SKU-A 做成淘宝上新方案")
+    page.locator(".asst-send-button").click()
+    expect(page.locator(".asst-plan-error")).to_contain_text("请补充：目标 SKU", timeout=20_000)
+    expect(page.get_by_role("heading", name=re.compile("Hello"))).to_be_visible()
+
+
+def test_ai_task_center_uses_server_pagination(page: Page) -> None:
+    def fulfill(route):
+        from urllib.parse import parse_qs, urlparse
+        query = parse_qs(urlparse(route.request.url).query)
+        current = int(query.get("page", ["1"])[0])
+        size = int(query.get("page_size", ["15"])[0])
+        start = (current - 1) * size + 1
+        tasks = [_raw_task(index) for index in range(start, min(start + size, 33))]
+        route.fulfill(status=200, content_type="application/json", body=json.dumps({
+            "tasks": tasks, "total": 32, "page": current, "page_size": size,
+            "has_more": current * size < 32,
+            "summary": {"open": 32, "attention": 0, "total": 32},
+        }, ensure_ascii=False))
+
+    page.route("**/api/assistant/tasks**", fulfill)
+    sign_in(page, "运营-小张")
+    page.get_by_role("button", name=re.compile("任务中心")).click()
+    expect(page.get_by_text("共 32 条", exact=True)).to_be_visible(timeout=20_000)
+    expect(page.get_by_text("分页任务 1", exact=False).first).to_be_visible()
+    page.locator(".wb-ai-task-pagination .ant-pagination-item-2").click()
+    expect(page.get_by_text("分页任务 16", exact=False).first).to_be_visible(timeout=20_000)
+
+
+def test_notification_center_opens_from_unified_topbar(page: Page) -> None:
+    sign_in(page, "主决策-王总")
+    page.locator(".wb-notification-button").click()
+    expect(page.get_by_text("通知中心", exact=True)).to_be_visible(timeout=20_000)
+
+
+def test_mobile_ai_home_uses_shared_shell_and_accessible_controls(page: Page) -> None:
+    sign_in(page, "运营-小张")
+    page.set_viewport_size({"width": 390, "height": 844})
+    expect(page.get_by_role("heading", name=re.compile("Hello"))).to_be_visible(timeout=20_000)
+    expect(page.locator("main")).to_have_count(1)
+    expect(page.get_by_role("link", name="跳到主要内容")).to_be_visible()
+    expect(page.get_by_role("button", name="发送任务")).to_be_visible()
+    page.get_by_role("button", name="打开导航菜单").click()
+    expect(page.locator(".wb-sidebar.open")).to_be_visible()

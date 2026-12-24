@@ -15,6 +15,8 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator
 
+from app.assistant_planner import RUNNABLE_SKILLS, plan_goal
+from app.assistant_runner import execute_skill
 from app.audit import record_audit
 from app.auth import get_current_user
 from app.config import settings
@@ -27,7 +29,7 @@ TASK_STATUSES = {
     "waiting_handoff", "completed", "failed", "cancelled",
 }
 TASK_TRANSITIONS = {
-    "routed": {"needs_input", "waiting_confirmation", "waiting_approval", "waiting_handoff", "failed", "cancelled"},
+    "routed": {"needs_input", "waiting_confirmation", "waiting_approval", "waiting_handoff", "completed", "failed", "cancelled"},
     "needs_input": {"routed", "waiting_confirmation", "waiting_approval", "waiting_handoff", "failed", "cancelled"},
     "waiting_confirmation": {"waiting_approval", "failed", "cancelled"},
     "waiting_approval": {"waiting_handoff", "failed", "cancelled"},
@@ -150,6 +152,20 @@ SKILLS_BY_ID = {skill["id"]: skill for skill in SKILLS}
 class AssistantTaskCreate(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
     skill_id: str | None = None
+    context: dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("message")
+    @classmethod
+    def non_blank(cls, value: str) -> str:
+        text = value.strip()
+        if not text:
+            raise ValueError("message must not be blank")
+        return text
+
+
+class AssistantTaskContinue(BaseModel):
+    message: str = Field(min_length=1, max_length=4000)
+    context: dict[str, Any] = Field(default_factory=dict)
 
     @field_validator("message")
     @classmethod
@@ -169,6 +185,7 @@ class AssistantTaskUpdate(BaseModel):
 class AssistantPlanRequest(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
     skill_id: str | None = None
+    context: dict[str, Any] = Field(default_factory=dict)
 
     @field_validator("message")
     @classmethod
@@ -242,21 +259,53 @@ def list_assistant_skills(user: dict[str, Any] = Depends(get_current_user)) -> d
     }
 
 
-def _plan_payload(text: str, requested: str | None, user: dict[str, Any]) -> dict[str, Any]:
+def _fallback_plan(text: str, requested: str | None, user: dict[str, Any]) -> dict[str, Any]:
     skill, score, matched = _select_skill(text, requested)
-    available = _available(skill, user)
     return {
-        "skill": public_skill(skill, user),
+        "skill": skill,
         "skill_id": skill["id"],
-        "available": available,
         "confidence": round(min(0.99, 0.48 + score * 0.07), 2) if score else 0.35,
         "matched_keywords": matched[:5],
-        "message": _plan_message(skill, available, user, matched),
-        "route": skill["route"],
-        "required_inputs": list(skill["required_inputs"]),
-        "auto_run": bool(available and skill.get("auto_run") and score > 0),
+        "message": _plan_message(skill, _available(skill, user), user, matched),
+    }
+
+
+def _plan_payload(text: str, requested: str | None, user: dict[str, Any], context: dict[str, Any] | None = None) -> dict[str, Any]:
+    context = context if isinstance(context, dict) else {}
+    fallback = _fallback_plan(text, requested, user)
+    skill = SKILLS_BY_ID[fallback["skill_id"]]
+    available = _available(skill, user)
+    planned = plan_goal(
+        text,
+        requested,
+        user,
+        context,
+        [public_skill(item, user) for item in SKILLS],
+        fallback,
+    )
+    selected_skill = SKILLS_BY_ID.get(planned["skill_id"], skill)
+    missing = list(planned.get("missing_inputs") or [])
+    questions = list(planned.get("questions") or [])
+    auto_run = bool(available and planned["skill_id"] in RUNNABLE_SKILLS and not missing)
+    message = str(planned.get("message") or fallback["message"])
+    if missing and not message:
+        message = "还需要补充以下信息后才能继续：" + "；".join(missing)
+    if missing and questions and not all(question in message for question in questions):
+        message = message + "\n" + "\n".join(f"- {question}" for question in questions)
+    return {
+        "skill": public_skill(selected_skill, user),
+        "skill_id": planned["skill_id"],
+        "available": available,
+        "confidence": round(float(planned.get("confidence") or 0.35), 2),
+        "matched_keywords": list(planned.get("matched_keywords") or [])[:5],
+        "message": message,
+        "route": selected_skill["route"],
+        "required_inputs": missing or list(selected_skill["required_inputs"]),
+        "missing_inputs": missing,
+        "questions": questions,
+        "auto_run": auto_run,
         "suggested_prompt": text,
-        "planner": "keyword",
+        "planner": str(planned.get("planner") or "keyword"),
     }
 
 
@@ -281,6 +330,9 @@ def _task_payload(task: AssistantTask) -> dict[str, Any]:
         "message": task.message,
         "workflow_id": task.workflow_id,
         "required_inputs": plan.get("required_inputs") or [],
+        "missing_inputs": plan.get("missing_inputs") or [],
+        "questions": plan.get("questions") or [],
+        "planner": plan.get("planner") or "keyword",
         "auto_run": bool(plan.get("auto_run")),
         "result": result or None,
         "created_at": task.created_at.isoformat() if isinstance(task.created_at, datetime) else task.created_at,
@@ -290,16 +342,67 @@ def _task_payload(task: AssistantTask) -> dict[str, Any]:
 
 @router.post("/plan")
 def plan_assistant_task(payload: AssistantPlanRequest, user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
-    return _plan_payload(payload.message.strip(), payload.skill_id, user)
+    return _plan_payload(payload.message.strip(), payload.skill_id, user, payload.context)
+
+
+def _execute_task(task_id: str, user: dict[str, Any], plan: dict[str, Any], context: dict[str, Any]) -> dict[str, Any] | None:
+    org = str((user.get("scope") or {}).get("org") or "demo")
+    user_id = str(user.get("id") or user.get("username") or "")
+    with session_scope() as db:
+        task = db.query(AssistantTask).filter(
+            AssistantTask.id == task_id, AssistantTask.org_id == org, AssistantTask.user_id == user_id,
+        ).first()
+        if not task:
+            return None
+        skill_id, goal = task.skill_id, task.goal
+    try:
+        execution = execute_skill(skill_id, goal, context, user)
+        new_status = str(execution.get("status") or "completed")
+        result = execution.get("result") if isinstance(execution.get("result"), dict) else {}
+        workflow_id = execution.get("workflow_id")
+        message = f"AI 助理已执行「{SKILLS_BY_ID.get(skill_id, {}).get('label', skill_id)}」"
+        error = ""
+    except Exception as exc:
+        new_status = "failed"
+        result = {"error": str(exc)}
+        workflow_id = None
+        message = f"AI 任务执行失败：{exc}"
+        error = str(exc)
+    with session_scope() as db:
+        task = db.query(AssistantTask).filter(
+            AssistantTask.id == task_id, AssistantTask.org_id == org, AssistantTask.user_id == user_id,
+        ).first()
+        if not task:
+            return None
+        if new_status != task.status:
+            if new_status not in TASK_TRANSITIONS.get(task.status, set()):
+                new_status = "failed"
+                result = {"error": f"invalid task transition: {task.status} -> {new_status}"}
+            task.status = new_status
+        if workflow_id:
+            task.workflow_id = str(workflow_id)
+        task.result_json = json.dumps(result or {}, ensure_ascii=False)
+        task.message = message
+        db.flush()
+        payload = _task_payload(task)
+    record_audit(
+        "assistant.task.run",
+        user=user,
+        resource_type="assistant_task",
+        resource_id=task_id,
+        detail={"skill_id": skill_id, "status": payload["status"], "workflow_id": payload.get("workflow_id"), "error": error},
+    )
+    return payload
 
 
 @router.post("/tasks")
 def create_assistant_task(payload: AssistantTaskCreate, user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
     text = payload.message.strip()
-    plan = _plan_payload(text, payload.skill_id, user)
+    context = payload.context if isinstance(payload.context, dict) else {}
+    plan = _plan_payload(text, payload.skill_id, user, context)
     if not plan["available"]:
         raise HTTPException(status_code=403, detail=plan["message"])
-    status = "needs_input" if plan["required_inputs"] and not plan["auto_run"] else "routed"
+    status = "needs_input" if plan["missing_inputs"] else "routed"
     org = str((user.get("scope") or {}).get("org") or "demo")
     task = AssistantTask(
         id=f"task_{uuid.uuid4().hex[:12]}",
@@ -312,34 +415,108 @@ def create_assistant_task(payload: AssistantTaskCreate, user: dict[str, Any] = D
         status=status,
         message=plan["message"],
         plan_json=json.dumps(plan, ensure_ascii=False),
+        context_json=json.dumps(context, ensure_ascii=False),
     )
     with session_scope() as db:
         db.add(task)
-    payload = _task_payload(task)
+    task_payload = _task_payload(task)
     record_audit(
         "assistant.task.create",
         user=user,
         resource_type="assistant_task",
         resource_id=task.id,
-        detail={"skill_id": task.skill_id, "status": task.status, "route": task.route},
+        detail={"skill_id": task.skill_id, "status": task.status, "route": task.route, "planner": plan.get("planner")},
     )
-    return {"task": payload, "plan": plan}
+    if plan["auto_run"]:
+        executed = _execute_task(task.id, user, plan, context)
+        if executed:
+            task_payload = executed
+    return {"task": task_payload, "plan": plan}
+
+
+@router.post("/tasks/{task_id}/continue")
+def continue_assistant_task(task_id: str, payload: AssistantTaskContinue, user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
+    org = str((user.get("scope") or {}).get("org") or "demo")
+    user_id = str(user.get("id") or user.get("username") or "")
+    with session_scope() as db:
+        task = db.query(AssistantTask).filter(
+            AssistantTask.id == task_id, AssistantTask.org_id == org, AssistantTask.user_id == user_id,
+        ).first()
+        if not task:
+            raise HTTPException(status_code=404, detail="assistant task not found")
+        if task.status not in {"needs_input", "routed"}:
+            raise HTTPException(status_code=409, detail="assistant task is not waiting for input")
+        try:
+            context = json.loads(task.context_json or "{}")
+        except json.JSONDecodeError:
+            context = {}
+        context.update(payload.context if isinstance(payload.context, dict) else {})
+        goal = f"{task.goal}\n补充：{payload.message.strip()}"
+        requested = task.skill_id
+    plan = _plan_payload(goal, requested, user, context)
+    if not plan["available"]:
+        raise HTTPException(status_code=403, detail=plan["message"])
+    status = "needs_input" if plan["missing_inputs"] else "routed"
+    with session_scope() as db:
+        task = db.query(AssistantTask).filter(
+            AssistantTask.id == task_id, AssistantTask.org_id == org, AssistantTask.user_id == user_id,
+        ).first()
+        if not task:
+            raise HTTPException(status_code=404, detail="assistant task not found")
+        if task.status != status:
+            if status not in TASK_TRANSITIONS.get(task.status, set()):
+                raise HTTPException(status_code=409, detail=f"invalid task transition: {task.status} -> {status}")
+            task.status = status
+        task.goal = goal
+        task.message = plan["message"]
+        task.plan_json = json.dumps(plan, ensure_ascii=False)
+        task.context_json = json.dumps(context, ensure_ascii=False)
+        db.flush()
+        result_payload = _task_payload(task)
+    record_audit(
+        "assistant.task.continue",
+        user=user,
+        resource_type="assistant_task",
+        resource_id=task_id,
+        detail={"status": result_payload["status"], "missing_inputs": plan.get("missing_inputs")},
+    )
+    if plan["auto_run"]:
+        executed = _execute_task(task_id, user, plan, context)
+        if executed:
+            result_payload = executed
+    return {"task": result_payload, "plan": plan}
 
 
 @router.get("/tasks")
-def list_assistant_tasks(limit: int = 20, status: str | None = None, q: str | None = None, user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
+def list_assistant_tasks(limit: int = 20, status: str | None = None, q: str | None = None, page: int = 1, page_size: int | None = None, user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
     org = str((user.get("scope") or {}).get("org") or "demo")
     user_id = str(user.get("id") or user.get("username") or "")
-    limit = max(1, min(limit, 50))
+    size = max(1, min(page_size or limit, 50))
+    page = max(1, page)
     with session_scope() as db:
-        query = db.query(AssistantTask).filter(AssistantTask.org_id == org, AssistantTask.user_id == user_id)
+        base = db.query(AssistantTask).filter(AssistantTask.org_id == org, AssistantTask.user_id == user_id)
+        open_count = base.filter(AssistantTask.status.notin_(("completed", "failed", "cancelled"))).count()
+        attention_count = base.filter(AssistantTask.status.in_(("needs_input", "waiting_confirmation", "waiting_approval", "waiting_handoff"))).count()
+        query = base
         if status:
-            query = query.filter(AssistantTask.status == status)
+            statuses = [item.strip() for item in status.split(",") if item.strip()]
+            if len(statuses) > 1:
+                query = query.filter(AssistantTask.status.in_(statuses))
+            else:
+                query = query.filter(AssistantTask.status == statuses[0])
         if q:
             needle = f"%{q.strip()}%"
             query = query.filter(AssistantTask.title.ilike(needle) | AssistantTask.goal.ilike(needle))
-        rows = query.order_by(AssistantTask.created_at.desc()).limit(limit).all()
-        return {"tasks": [_task_payload(row) for row in rows]}
+        total = query.count()
+        rows = query.order_by(AssistantTask.created_at.desc()).offset((page - 1) * size).limit(size).all()
+        return {
+            "tasks": [_task_payload(row) for row in rows],
+            "total": total,
+            "page": page,
+            "page_size": size,
+            "has_more": page * size < total,
+            "summary": {"open": open_count, "attention": attention_count, "total": base.count()},
+        }
 
 
 @router.patch("/tasks/{task_id}")

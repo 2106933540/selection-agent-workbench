@@ -178,29 +178,13 @@ def test_selection_session_import_creates_workflow_and_approval(tmp_path, monkey
 
 def test_ai_task_follows_selection_approval_and_handoff(tmp_path, monkeypatch):
     monkeypatch.setattr("app.agent.loop.RUNS_DIR", tmp_path)
-    state = AgentState(
-        session_id="sess_ai_task",
-        status="done",
-        final_answer="选品分析完成",
-        artifacts={"report": _report(), "materials": []},
-        usage={"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15},
-        trace=[],
-    )
-    (tmp_path / "sess_ai_task.json").write_text(state.model_dump_json(indent=2), encoding="utf-8")
-
     created = client.post("/api/assistant/tasks", json={"message": "帮我分析这批羽绒服能不能上"})
     assert created.status_code == 200
     task = created.json()["task"]
-    assert task["status"] == "routed"
+    assert task["status"] == "waiting_confirmation"
+    session_id = task["result"]["selection"]["sessionId"]
 
-    waiting = client.patch(
-        f"/api/assistant/tasks/{task['id']}",
-        json={"status": "waiting_confirmation", "workflow_id": "sess_ai_task"},
-    )
-    assert waiting.status_code == 200
-    assert waiting.json()["task"]["status"] == "waiting_confirmation"
-
-    confirmed = client.post("/api/workflows/selection/sess_ai_task/confirm")
+    confirmed = client.post(f"/api/workflows/selection/{session_id}/confirm")
     assert confirmed.status_code == 200
     workflow = confirmed.json()["workflow"]
     rows = client.get("/api/assistant/tasks?limit=20").json()["tasks"]

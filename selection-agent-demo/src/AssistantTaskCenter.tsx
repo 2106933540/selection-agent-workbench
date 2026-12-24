@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Button, Card, Drawer, Empty, Input, Popconfirm, Segmented, Skeleton, Tag, message } from 'antd'
+import { useCallback, useEffect, useState } from 'react'
+import { Button, Card, Drawer, Empty, Input, Pagination, Popconfirm, Segmented, Skeleton, Tag, message } from 'antd'
 import type { Page } from './appConfig'
-import { fetchAssistantTasks, updateAssistantTask, type AssistantTask } from './assistantApi'
-import { isTaskActive, taskNeedsAttention, taskNextAction, taskStatusLabel } from './assistantTaskStatus'
+import { continueAssistantTask, fetchAssistantTaskPage, updateAssistantTask, type AssistantTask } from './assistantApi'
+import { isTaskActive, taskNextAction, taskStatusLabel } from './assistantTaskStatus'
 import AppIcon from './icons'
 
 type Props = {
   onNavigate: (page: Page) => void
+  context?: Record<string, unknown>
 }
 
 const FILTERS = [
@@ -15,6 +16,12 @@ const FILTERS = [
   { label: '进行中', value: 'active' },
   { label: '已结束', value: 'closed' },
 ]
+
+const STATUS_GROUPS: Record<string, string> = {
+  attention: 'needs_input,waiting_confirmation,waiting_approval,waiting_handoff',
+  active: 'routed',
+  closed: 'completed,failed,cancelled',
+}
 
 const STATUS_TONE: Record<string, string> = {
   routed: 'blue',
@@ -27,7 +34,7 @@ const STATUS_TONE: Record<string, string> = {
   cancelled: 'default',
 }
 
-export default function AssistantTaskCenter({ onNavigate }: Props) {
+export default function AssistantTaskCenter({ onNavigate, context = {} }: Props) {
   const [tasks, setTasks] = useState<AssistantTask[]>([])
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -36,12 +43,26 @@ export default function AssistantTaskCenter({ onNavigate }: Props) {
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState<AssistantTask | null>(null)
   const [cancelling, setCancelling] = useState('')
+  const [followUp, setFollowUp] = useState('')
+  const [continuing, setContinuing] = useState(false)
+  const [page, setPage] = useState(1)
+  const [total, setTotal] = useState(0)
+  const [summary, setSummary] = useState({ open: 0, attention: 0, total: 0 })
+  const pageSize = 15
 
   const load = useCallback(async (quiet = false) => {
     if (quiet) setRefreshing(true)
     else setLoading(true)
     try {
-      setTasks(await fetchAssistantTasks(50))
+      const payload = await fetchAssistantTaskPage({
+        page,
+        pageSize,
+        status: STATUS_GROUPS[filter],
+        q: query.trim() || undefined,
+      })
+      setTasks(payload.tasks)
+      setTotal(payload.total)
+      setSummary(payload.summary)
       setError('')
     } catch (err) {
       setError((err as Error).message)
@@ -49,24 +70,31 @@ export default function AssistantTaskCenter({ onNavigate }: Props) {
       setLoading(false)
       setRefreshing(false)
     }
-  }, [])
+  }, [page, filter, query])
 
   useEffect(() => { void load() }, [load])
 
-  const visibleTasks = useMemo(() => {
-    const needle = query.trim().toLowerCase()
-    return tasks.filter(task => {
-      const matchesFilter = filter === 'all'
-        || (filter === 'attention' && taskNeedsAttention(task.status))
-        || (filter === 'active' && isTaskActive(task.status) && !taskNeedsAttention(task.status))
-        || (filter === 'closed' && !isTaskActive(task.status))
-      const matchesQuery = !needle || `${task.goal} ${task.title} ${task.skillLabel}`.toLowerCase().includes(needle)
-      return matchesFilter && matchesQuery
-    })
-  }, [tasks, filter, query])
+  const visibleTasks = tasks
+  const attentionCount = summary.attention
+  const openCount = summary.open
 
-  const attentionCount = tasks.filter(task => taskNeedsAttention(task.status)).length
-  const openCount = tasks.filter(task => isTaskActive(task.status)).length
+  const continueTask = async (task: AssistantTask) => {
+    const text = followUp.trim()
+    if (!text || continuing) return
+    setContinuing(true)
+    try {
+      const result = await continueAssistantTask(task.id, text, context)
+      setTasks(current => current.map(item => item.id === task.id ? result.task : item))
+      setSelected(current => current?.id === task.id ? result.task : current)
+      setFollowUp('')
+      message.success(result.task.status === 'needs_input' ? '已记录补充，继续等待必要资料' : '补充已接收，AI 已继续处理')
+      await load(true)
+    } catch (err) {
+      message.error((err as Error).message)
+    } finally {
+      setContinuing(false)
+    }
+  }
 
   const go = (task: AssistantTask) => {
     setSelected(null)
@@ -100,8 +128,8 @@ export default function AssistantTaskCenter({ onNavigate }: Props) {
     >
       <p className="wb-note">AI 任务由实际流程事件推进：选品结果生成后待运营确认，运营确认后待主决策审批，审批通过后待上新接手。状态变更写入任务记录与审计。</p>
       <div className="wb-ai-task-tools">
-        <Segmented size="small" value={filter} options={FILTERS} onChange={value => setFilter(String(value))} />
-        <Input size="small" allowClear value={query} onChange={event => setQuery(event.target.value)} placeholder="搜索任务目标或技能" aria-label="搜索 AI 任务" />
+        <Segmented size="small" value={filter} options={FILTERS} onChange={value => { setPage(1); setFilter(String(value)) }} />
+        <Input size="small" allowClear value={query} onChange={event => { setPage(1); setQuery(event.target.value) }} placeholder="搜索任务目标或技能" aria-label="搜索 AI 任务" />
       </div>
       {error && <p className="wb-error">{error}</p>}
       {loading ? <Skeleton active paragraph={{ rows: 4 }} /> : visibleTasks.length ? <div className="wb-ai-task-list">
@@ -115,6 +143,10 @@ export default function AssistantTaskCenter({ onNavigate }: Props) {
           <Tag color={STATUS_TONE[task.status] ?? 'default'}>{taskStatusLabel(task.status)}</Tag>
         </button>)}
       </div> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={tasks.length ? '没有匹配的 AI 任务' : '还没有 AI 任务。从 AI 助理首页输入目标开始。'} />}
+      {!loading && total > pageSize && <div className="wb-ai-task-pagination">
+        <span className="wb-note">共 {total} 条</span>
+        <Pagination size="small" current={page} pageSize={pageSize} total={total} showSizeChanger={false} onChange={setPage} />
+      </div>}
     </Card>
 
     <Drawer
@@ -144,6 +176,11 @@ export default function AssistantTaskCenter({ onNavigate }: Props) {
         {selected.result && <div className="wb-ai-task-block">
           <b>流程结果</b>
           <pre>{JSON.stringify(selected.result, null, 2)}</pre>
+        </div>}
+        {selected.status === 'needs_input' && <div className="wb-ai-task-followup">
+          <b>补充输入</b>
+          <Input.TextArea rows={3} value={followUp} onChange={event => setFollowUp(event.target.value)} placeholder="补充缺失的商品资料、SKU、渠道或实际数据" aria-label="补充 AI 任务输入" />
+          <Button type="primary" size="small" loading={continuing} disabled={!followUp.trim()} onClick={() => void continueTask(selected)}>提交补充</Button>
         </div>}
         <div className="wb-ai-task-detail-actions">
           <Button type="primary" onClick={() => go(selected)}>{taskNextAction(selected.status)}</Button>

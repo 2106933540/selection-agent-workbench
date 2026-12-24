@@ -114,6 +114,7 @@ class AssistantTask(Base):
     status: Mapped[str] = mapped_column(String(30), nullable=False, default="routed", index=True)
     message: Mapped[str] = mapped_column(Text, nullable=False, default="")
     plan_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    context_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
     workflow_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
     result_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
