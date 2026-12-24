@@ -1,6 +1,6 @@
 # 商品运营 Agent 工作台
 
-![backend tests](https://img.shields.io/badge/backend%20tests-224%20passed-brightgreen) ![browser regressions](https://img.shields.io/badge/browser%20regressions-28%20passed-brightgreen)
+![backend tests](https://img.shields.io/badge/backend%20tests-224%20passed-brightgreen) ![browser regressions](https://img.shields.io/badge/browser%20regressions-29%20passed-brightgreen)
 
 **[4 分钟演示脚本](docs/DEMO_GUIDE.md)** · [能力边界](docs/LIMITATIONS.md) · [GitHub 发布清单](docs/GITHUB_RELEASE.md) · [生产运行手册](docs/GOLIVE_RUNBOOK.md)
 
@@ -129,6 +129,8 @@ FastAPI 本机运营工作区 API
 
 默认启用本地演示账号；生产环境必须替换为 SSO/OIDC。
 
+本地模式的入口规则：直接打开根路径 `http://127.0.0.1:4180/` 先显示账号登录页；登录成功后进入 `/app` 工作区。同一标签页刷新可以恢复登录；新标签页、重新打开浏览器或点退出会回到登录页。生产 SSO 模式仍由身份网关自动登录。
+
 | 岗位 | 账号 | 密码 | 工作台 |
 | --- | --- | --- | --- |
 | 运营 | `operator` | `operator123` | 运营工作台 |
@@ -200,7 +202,7 @@ python -m compileall -q app
 python -m pytest -q
 ```
 
-后端测试固定使用 Mock 模式；当前共 224 个后端测试，另有 28 个浏览器回归用例。Copilot 评测另有 10 条用例（`--mode mock` 验证链路，`--mode live` 用真实模型）。合成样本在 `selection-agent-backend/backend/app/data/samples`，缺失样本会导致选品流水线测试失败。
+后端测试固定使用 Mock 模式；当前共 224 个后端测试，另有 29 个浏览器回归用例。Copilot 评测另有 10 条用例（`--mode mock` 验证链路，`--mode live` 用真实模型）。合成样本在 `selection-agent-backend/backend/app/data/samples`，缺失样本会导致选品流水线测试失败。
 
 平台库迁移和独立进程命令：
 

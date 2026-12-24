@@ -30,12 +30,24 @@ export default function AuthGate() {
 
   useEffect(() => {
     let active = true
-    fetchMe()
-      .then(current => { if (active) setUser(current) })
-      .catch(err => { if (active) setError((err as Error).message) })
-      .finally(() => { if (active) setChecking(false) })
+    const initialize = async () => {
+      let config: AuthConfig | null = null
+      try { config = await fetchAuthConfig() } catch { config = null }
+      if (active) setAuthConfig(config)
+      const inWorkspace = window.location.pathname === '/app' || window.location.pathname.startsWith('/app/')
+      try {
+        if (config?.mode === 'proxy' || inWorkspace) {
+          const current = await fetchMe()
+          if (active) setUser(current)
+        }
+      } catch (err) {
+        if (active) setError((err as Error).message)
+      } finally {
+        if (active) setChecking(false)
+      }
+    }
+    void initialize()
     fetchDemoAccounts().then(items => { if (active) setAccounts(items) }).catch(() => undefined)
-    fetchAuthConfig().then(config => { if (active) setAuthConfig(config) }).catch(() => undefined)
     return () => { active = false }
   }, [])
 
@@ -58,6 +70,7 @@ export default function AuthGate() {
     setError('')
     try {
       const authenticated = await login(username.trim(), password, role)
+      window.history.replaceState(null, '', '/app')
       setUser(authenticated)
     } catch (err) {
       setError((err as Error).message)
@@ -76,6 +89,7 @@ export default function AuthGate() {
   const signOut = async () => {
     const logoutUrl = await logout()
     clearLocalWorkspace()
+    window.history.replaceState(null, '', '/')
     setUser(null)
     setUsername('')
     setPassword('')

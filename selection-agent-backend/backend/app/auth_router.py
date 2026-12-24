@@ -39,7 +39,6 @@ def login(payload: LoginRequest, response: Response) -> dict:
     response.set_cookie(
         key=auth.SESSION_COOKIE,
         value=token,
-        max_age=auth.TOKEN_TTL_SECONDS,
         httponly=True,
         samesite="lax",
         secure=False,

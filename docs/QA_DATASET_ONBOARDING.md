@@ -10,7 +10,7 @@
 | 范围 | 结果 |
 |---|---:|
 | 后端全量 pytest | 224 passed |
-| 浏览器全量回归 | 28 passed |
+| 浏览器全量回归 | 29 passed |
 | 数据集专项测试 `tests/test_datasets.py` | 10 passed |
 | Alembic head | `f1b2c3d4e5f6` |
 | TypeScript / Vite build | 通过 |

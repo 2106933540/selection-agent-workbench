@@ -68,6 +68,18 @@ def test_login_exposes_demo_accounts_and_role_selection(page: Page) -> None:
 def test_operator_lands_on_workbench_queue(page: Page) -> None:
     sign_in(page, "运营-小张")
     expect(page.get_by_role("heading", name="我的工作")).to_be_visible(timeout=20_000)
+
+
+def test_login_is_default_entry_and_current_tab_can_resume_workspace(page: Page) -> None:
+    sign_in(page, "运营-小张")
+    expect(page.get_by_role("heading", name="我的工作")).to_be_visible(timeout=20_000)
+    expect(page).to_have_url(re.compile(r"/app$"))
+    page.reload()
+    expect(page.get_by_role("heading", name="我的工作")).to_be_visible(timeout=20_000)
+    second_tab = page.context.new_page()
+    second_tab.goto("/")
+    expect(second_tab.get_by_role("heading", name="账号登录")).to_be_visible(timeout=20_000)
+    second_tab.close()
     expect(page.get_by_role("button", name=re.compile("AI 助理"))).to_be_visible()
     expect(page.locator(".wb-sidebar")).to_have_count(1)
     expect(page.locator(".asst-sidebar")).to_have_count(0)
