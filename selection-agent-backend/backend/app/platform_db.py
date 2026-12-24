@@ -125,6 +125,25 @@ class AssistantTask(Base):
     )
 
 
+class CaseComment(Base):
+    """Persisted team comments on a business case (selection root workflow)."""
+
+    __tablename__ = "case_comments"
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    org_id: Mapped[str] = mapped_column(String(64), nullable=False, default="demo", index=True)
+    case_id: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
+    author_id: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    author_name: Mapped[str] = mapped_column(String(120), nullable=False, default="")
+    author_role: Mapped[str] = mapped_column(String(40), nullable=False, default="")
+    body: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    mentions_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, index=True)
+
+    __table_args__ = (
+        Index("idx_case_comments_case_time", "org_id", "case_id", "created_at"),
+    )
+
+
 class Workflow(Base):
     __tablename__ = "workflows"
     id: Mapped[str] = mapped_column(String(80), primary_key=True)

@@ -14,6 +14,8 @@ from pathlib import Path
 from typing import Any
 
 from app.agent.state import AgentState
+from app.auth import public_user, team_accounts
+from app.case_collab import create_comment, list_comments
 from app.config import RUNS_DIR
 from app.workflows import store
 
@@ -157,6 +159,19 @@ def _ensure_review_stage_listing() -> None:
             store.decide_approval(approval["id"], "approved", decided_by="主决策-王总", comment="上新方案通过，进入发布与复盘")
 
 
+def _seed_collaboration() -> None:
+    accounts = team_accounts()
+    manager_account = next((item for item in accounts if item.get("username") == "manager"), None)
+    if manager_account and not list_comments("demo", "selection_demo_b"):
+        create_comment("selection_demo_b", "@上新-小李 请先核对 SKU-B 的尺码表和主图 brief，确认缺什么再进审批。", public_user(manager_account))
+    if not any(item.get("workflow_id") == "selection_demo_a" and item.get("source") == "case_nudge" for item in store.list_reminders(limit=500)):
+        store.create_reminder(
+            "selection_demo_a", "请今天 18:00 前确认 SKU-A 的选品结论和风险项",
+            target_role="operator", level="attention", created_by="主决策-王总",
+            source="case_nudge", dedupe_key="case_seed_nudge:selection_demo_a",
+        )
+
+
 def seed_demo_cases() -> dict[str, Any]:
     """Create five cases in different queues; existing case ids are untouched."""
     _seed_selection("selection_demo_a", "SKU-A", confirmed=False, approved=False, actor="运营-小张", handoff_status="pending")
@@ -168,6 +183,7 @@ def seed_demo_cases() -> dict[str, Any]:
     _ensure_diffs("listing_selection_demo_d", _listing_diff("SKU-D"))
     _ensure_diffs("review_selection_demo_e", _review_diff())
     _ensure_review_stage_listing()
+    _seed_collaboration()
     return {"seeded": ["selection_demo_a", "selection_demo_b", "selection_demo_c", "selection_demo_d", "selection_demo_e"]}
 
 

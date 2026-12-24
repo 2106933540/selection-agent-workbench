@@ -129,6 +129,7 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
   const [assistantSettingsRequest, setAssistantSettingsRequest] = useState(false)
   const [notificationOpen, setNotificationOpen] = useState(false)
   const [notificationLoading, setNotificationLoading] = useState(false)
+  const [focusCaseId, setFocusCaseId] = useState('')
   const [notificationTasks, setNotificationTasks] = useState<AssistantTask[]>([])
   const [tab, setTab] = useState<Tab>('chat')
   const [llmMode, setLlmMode] = useState<string | null>(null)
@@ -311,6 +312,12 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
   const openAssistantSettings = () => {
     setAssistantSettingsRequest(true)
     setPage('assistant')
+  }
+  const openCaseFromNotification = (caseId: string) => {
+    setNotificationOpen(false)
+    setSidebarOpen(false)
+    setFocusCaseId(caseId)
+    setPage('cases')
   }
   const refreshNotifications = async () => {
     setNotificationOpen(true)
@@ -2179,7 +2186,7 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
           : tab === 'collab' ? renderCollab()
             : renderRunTab()
     : page === 'assistant' ? renderAssistant()
-    : page === 'cases' ? <Suspense fallback={<div className="wb-page-stack"><Card className="ops-panel" size="small"><Skeleton active paragraph={{ rows: 8 }} /></Card></div>}><CaseWorkbenchPage user={user} onNavigate={openPage} onOpenWorkflow={id => void openWorkflowDetail(id)} onStartListing={handoff => startListingFromHandoff(handoff as Handoff)} /></Suspense>
+    : page === 'cases' ? <Suspense fallback={<div className="wb-page-stack"><Card className="ops-panel" size="small"><Skeleton active paragraph={{ rows: 8 }} /></Card></div>}><CaseWorkbenchPage user={user} onNavigate={openPage} onOpenWorkflow={id => void openWorkflowDetail(id)} onStartListing={handoff => startListingFromHandoff(handoff as Handoff)} focusCaseId={focusCaseId} onFocusHandled={() => setFocusCaseId('')} /></Suspense>
     : page === 'voice' ? <div className="wb-page-stack">{renderFeedbackCard()}{renderConversation()}</div>
     : isConversationPage ? renderConversation()
       : page === 'home' ? renderHome()
@@ -2275,6 +2282,7 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
       onClose={() => setNotificationOpen(false)}
       onRefresh={() => void refreshNotifications()}
       onNavigate={openPage}
+      onOpenCase={openCaseFromNotification}
     />
     <input ref={inputRef} type="file" accept=".txt,.md,.csv" hidden onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void onUpload(file) }} />
     <input ref={feedbackFileRef} type="file" accept=".csv" hidden onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void importFeedbackCsv(file) }} />

@@ -207,11 +207,20 @@ OTEL_EXPORTER_OTLP_ENDPOINT=
 - Case 内审批：主决策在详情直接查看审批字段 diff 并批准/驳回，复用既有审批 endpoint、权限、workflow 状态和审计；空驳回原因由后端返回 422，前端内联/弹层双重提示，原因落库并进入审批记录和活动时间线。
 
 
+## 9. Case 协作：评论、@成员、催办与 SLA 升级
+
+- 新增 `case_comments` 平台表和 `c8e1d3f5a7b9` 迁移；评论按组织/Case 隔离并持久化，作者来自认证身份，不接受前端伪造。
+- `GET /api/cases/mentionable-users` 提供本组织成员；前端可在评论框选择 @成员，评论高亮展示并保存提到的成员 ID。
+- `POST/GET /api/cases/{id}/comments`：空评论拒绝；@解析后给被提及成员创建定向 reminder（`source=case_mention`），该通知出现在通知中心并可直接打开对应 Case。
+- Case 详情增加评论区、提及记录、催办/提醒历史；队列显示评论数和“@我”数量。
+- `POST /api/cases/{id}/nudge` 复用 `task:remind` 权限和既有 reminders；不能催办自己/已结束案件，逾期案件升级为 urgent 并要求 `task:urge`。催办同时写审计和 Case 历史。
+- Case 详情和通知中心使用 focusCaseId 深链，从提醒/提及通知进入具体 Case 抽屉，不跳回旧工作区。
+
 ## 验证
 
 ```text
-backend pytest：203 passed
-browser Playwright：19 passed
+backend pytest：205 passed
+browser Playwright：22 passed
 frontend tsc -b：通过
 frontend vite build：通过
 Alembic upgrade head：通过

@@ -16,9 +16,10 @@ type Props = {
   onClose: () => void
   onRefresh: () => void
   onNavigate: (page: Page) => void
+  onOpenCase: (caseId: string) => void
 }
 
-export default function NotificationCenter({ open, approvals, reminders, handoffs, tasks, loading, onClose, onRefresh, onNavigate }: Props) {
+export default function NotificationCenter({ open, approvals, reminders, handoffs, tasks, loading, onClose, onRefresh, onNavigate, onOpenCase }: Props) {
   const attentionTasks = tasks.filter(task => taskNeedsAttention(task.status))
   const pendingHandoffs = handoffs.filter(item => item.status === 'pending')
   const total = approvals.length + reminders.length + pendingHandoffs.length + attentionTasks.length
@@ -42,9 +43,12 @@ export default function NotificationCenter({ open, approvals, reminders, handoff
       </button>)}
     </section>}
     {reminders.length > 0 && <section className="wb-notification-section">
-      <div className="wb-notification-head"><b>催办提醒</b><Tag color="gold">{reminders.length}</Tag></div>
-      {reminders.slice(0, 6).map(item => <button type="button" key={item.id} className="wb-notification-row" onClick={() => go('workspace')}>
-        <span><b>{item.message}</b><small>{item.level === 'urgent' ? '紧急' : item.level === 'attention' ? '待关注' : '提示'} · {item.created_at}</small></span>
+      <div className="wb-notification-head"><b>催办与提及</b><Tag color="gold">{reminders.length}</Tag></div>
+      {reminders.slice(0, 6).map(item => <button type="button" key={item.id} className="wb-notification-row" onClick={() => {
+        if ((item.source === 'case_mention' || item.source === 'case_nudge') && item.workflow_id) { onClose(); onOpenCase(item.workflow_id) }
+        else go('workspace')
+      }}>
+        <span><b>{item.source === 'case_mention' ? '提及 · ' : item.source === 'case_nudge' ? '催办 · ' : ''}{item.message}</b><small>{item.level === 'urgent' ? '紧急' : item.level === 'attention' ? '待关注' : '提示'} · {item.created_at}</small></span>
         <AppIcon name="chevron" size={14} />
       </button>)}
     </section>}

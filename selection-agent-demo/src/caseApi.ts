@@ -56,6 +56,37 @@ export type CaseSummary = {
   }
   tasks: CaseTask[]
   my_action: boolean
+  comment_count: number
+  mentions_me: number
+}
+
+export type MentionableUser = { id: string; name: string; username: string; role: string; role_label: string }
+
+export type CaseComment = {
+  id: string
+  case_id: string
+  author_id: string
+  author_name: string
+  author_role: string
+  body: string
+  mentions: MentionableUser[]
+  created_at: string
+}
+
+export type CaseReminder = {
+  id: string
+  workflow_id: string
+  target_role: string
+  target_user: string
+  level: 'info' | 'attention' | 'urgent'
+  message: string
+  status: string
+  created_by: string
+  created_at: string
+  due_at: string
+  source: string
+  dedupe_key: string
+  resolved_at: string
 }
 
 export type CaseDetail = CaseSummary & {
@@ -65,6 +96,8 @@ export type CaseDetail = CaseSummary & {
   evidence: Record<string, any>[]
   timeline: { at: string; kind: string; title: string; by: string }[]
   workflows: { id: string; type: string; title: string; status: string; current_step: string; sku: string; created_at: string; updated_at: string }[]
+  comments: CaseComment[]
+  reminders: CaseReminder[]
 }
 
 async function request<T>(path: string): Promise<T> {
@@ -80,5 +113,25 @@ export function fetchCases(scope: 'mine' | 'all' = 'mine'): Promise<{ cases: Cas
 
 export function fetchCase(caseId: string): Promise<CaseDetail> {
   return request(`/api/cases/${encodeURIComponent(caseId)}`)
+}
+
+async function send<T>(path: string, body: Record<string, unknown>): Promise<T> {
+  const response = await fetch(path, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  const payload = await response.json().catch(() => ({}))
+  if (!response.ok) throw new Error(String(payload.detail || `请求失败（HTTP ${response.status}）`))
+  return payload as T
+}
+
+export function fetchMentionableUsers(): Promise<{ users: MentionableUser[] }> {
+  return request('/api/cases/mentionable-users')
+}
+
+export async function createCaseComment(caseId: string, body: string): Promise<CaseComment> {
+  const payload = await send<{ comment: CaseComment }>(`/api/cases/${encodeURIComponent(caseId)}/comments`, { body })
+  return payload.comment
+}
+
+export function nudgeCase(caseId: string, payload: { message?: string; urgent?: boolean }): Promise<{ reminder: CaseReminder; case_id: string }> {
+  return send(`/api/cases/${encodeURIComponent(caseId)}/nudge`, payload)
 }
 

@@ -102,3 +102,37 @@ def test_case_rejection_requires_reason_and_is_visible_in_detail():
     assert approval["status"] == "rejected" and approval["comment"] == reason
     assert approval["diff"]["items"][0]["field"] == "预估毛利率"
     assert detail["status"] == "rejected" and detail["next_role"] == "operator"
+
+def test_case_comments_mentions_notify_and_show_in_detail():
+    case_id = _seed_selection()
+    users = client.get("/api/cases/mentionable-users").json()["users"]
+    assert any(item["name"] == "上新-小李" and item["role"] == "listing" for item in users)
+    response = client.post(f"/api/cases/{case_id}/comments", json={"body": "@上新-小李 请确认尺码表和主图 brief"})
+    assert response.status_code == 200
+    comment = response.json()["comment"]
+    assert comment["author_name"] and comment["mentions"][0]["name"] == "上新-小李"
+    whitespace = client.post(f"/api/cases/{case_id}/comments", json={"body": "   "})
+    assert whitespace.status_code == 422
+    detail = client.get(f"/api/cases/{case_id}").json()
+    assert detail["comments"][0]["body"] == comment["body"]
+    reminders = store.list_reminders("open", target_role="listing", target_user="listing", include_unassigned=True)
+    mention = next(item for item in reminders if item.get("source") == "case_mention")
+    assert "提到你" in mention["message"] and mention["workflow_id"] == case_id
+    listed = client.get("/api/cases?scope=all").json()["cases"]
+    row = next(item for item in listed if item["id"] == case_id)
+    assert row["comment_count"] == 1
+    from app import case_service
+    listing_user = {"id": "u_listing", "username": "listing", "name": "上新-小李", "role": "listing", "scope": {"org": "demo"}}
+    listing_rows = case_service.list_cases(listing_user, scope="all")["cases"]
+    assert next(item for item in listing_rows if item["id"] == case_id)["mentions_me"] == 1
+
+
+def test_case_nudge_creates_targeted_reminder_and_shows_history():
+    case_id = _seed_selection()
+    response = client.post(f"/api/cases/{case_id}/nudge", json={"message": "请优先确认 SKU-A 的毛利率假设", "urgent": True})
+    assert response.status_code == 200
+    reminder = response.json()["reminder"]
+    assert reminder["target_role"] == "operator" and reminder["level"] == "urgent"
+    assert reminder["workflow_id"] == case_id and reminder["source"] == "case_nudge"
+    detail = client.get(f"/api/cases/{case_id}").json()
+    assert any(item["id"] == reminder["id"] for item in detail["reminders"])

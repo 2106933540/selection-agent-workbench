@@ -412,13 +412,14 @@ def _case_summary(case_id: str = "selection_case_1") -> dict:
         "selection_workflow_id": case_id, "selection_session_id": "sess_case_1", "handoff_id": None,
         "listing_workflow_id": None, "review_workflow_id": None, "market_workflow_id": None, "workflow_ids": [case_id],
         "key_metrics": {"gross_margin_rate": 0.34, "risk_total": 2, "recommend_count": 1, "sku_count": 2},
-        "tasks": [], "my_action": True,
+        "tasks": [], "my_action": True, "comment_count": 0, "mentions_me": 0,
     }
 
 
 def test_case_workbench_role_queue_detail_and_confirm_action(page: Page) -> None:
     case = _case_summary()
     detail = {**case, "handoff": None, "handoffs": [], "approvals": [], "timeline": [{"at": "2026-12-24T16:00:00+00:00", "kind": "workflow", "title": "创建 选品分析 · SKU-A", "by": "运营-小张"}],
+              "comments": [], "reminders": [],
               "evidence": [{"id": "ev1", "source_type": "price_table", "source_id": "SKU-A-price", "snippet": "SKU-A 成本与售价测算：目标毛利率 34%", "location": "选品测算"}],
               "workflows": [{"id": case["id"], "type": "selection", "title": "选品分析 · SKU-A", "status": "pending_approval", "current_step": "", "sku": "SKU-A", "created_at": "2026-12-24T16:00:00+00:00", "updated_at": "2026-12-24T16:30:00+00:00"}]}
     confirm_urls = []
@@ -447,7 +448,7 @@ def test_case_workbench_role_queue_detail_and_confirm_action(page: Page) -> None
 def test_case_inline_rejection_requires_reason_and_updates_case(page: Page) -> None:
     summary = {**_case_summary(), "stage": "待主决策审批", "stage_key": "manager_selection", "next_role": "manager", "next_role_label": "主决策", "next_action": "审批选品结论", "action_type": "open_approvals", "my_action": True, "pending_approval_count": 1}
     approval = {"id": "apr_case_1", "workflow_id": "selection_case_1", "title": "审批选品结论 · SKU-A", "status": "pending", "requested_by": "运营-小张", "created_at": "2026-12-24T16:30:00+00:00", "diff": {"kind": "new", "items": [{"field": "预估毛利率", "before": None, "after": "34.0%"}, {"field": "风险项", "before": None, "after": 2}]}}
-    detail = {**summary, "handoff": None, "handoffs": [], "approvals": [approval], "timeline": [{"at": "2026-12-24T16:00:00+00:00", "kind": "workflow", "title": "创建 选品分析 · SKU-A", "by": "运营-小张"}], "evidence": [], "workflows": [{"id": "selection_case_1", "type": "selection", "title": "选品分析 · SKU-A", "status": "pending_approval", "current_step": "", "sku": "SKU-A", "created_at": "2026-12-24T16:00:00+00:00", "updated_at": "2026-12-24T16:30:00+00:00"}]}
+    detail = {**summary, "handoff": None, "handoffs": [], "approvals": [approval], "timeline": [{"at": "2026-12-24T16:00:00+00:00", "kind": "workflow", "title": "创建 选品分析 · SKU-A", "by": "运营-小张"}], "comments": [], "reminders": [], "evidence": [], "workflows": [{"id": "selection_case_1", "type": "selection", "title": "选品分析 · SKU-A", "status": "pending_approval", "current_step": "", "sku": "SKU-A", "created_at": "2026-12-24T16:00:00+00:00", "updated_at": "2026-12-24T16:30:00+00:00"}]}
     state = {"summary": summary, "detail": detail}
     bodies = []
 
@@ -495,7 +496,7 @@ def test_case_inline_rejection_requires_reason_and_updates_case(page: Page) -> N
 def test_case_inline_approval_uses_existing_decision_endpoint(page: Page) -> None:
     summary = {**_case_summary(), "stage": "待主决策审批", "stage_key": "manager_selection", "next_role": "manager", "next_role_label": "主决策", "next_action": "审批选品结论", "action_type": "open_approvals", "my_action": True, "pending_approval_count": 1}
     approval = {"id": "apr_case_2", "workflow_id": "selection_case_1", "title": "审批选品结论 · SKU-A", "status": "pending", "requested_by": "运营-小张", "created_at": "2026-12-24T16:30:00+00:00", "diff": {"kind": "new", "items": [{"field": "预估毛利率", "before": None, "after": "34.0%"}]}}
-    detail = {**summary, "handoff": None, "handoffs": [], "approvals": [approval], "timeline": [], "evidence": [], "workflows": []}
+    detail = {**summary, "handoff": None, "handoffs": [], "approvals": [approval], "timeline": [], "comments": [], "reminders": [], "evidence": [], "workflows": []}
     state = {"summary": summary, "detail": detail}
     bodies = []
 
@@ -527,3 +528,82 @@ def test_case_inline_approval_uses_existing_decision_endpoint(page: Page) -> Non
     expect(page.locator(".case-approval-comment")).to_contain_text(note)
     expect(page.get_by_text("待上新接手", exact=False).first).to_be_visible()
     assert bodies and bodies[-1]["decision"] == "approved" and bodies[-1]["comment"] == note
+
+def test_case_discussion_mention_posts_and_highlights(page: Page) -> None:
+    summary = _case_summary()
+    detail = {**summary, "handoff": None, "handoffs": [], "approvals": [], "timeline": [], "comments": [], "reminders": [], "evidence": [], "workflows": []}
+    state = {"summary": summary, "detail": detail}
+    bodies = []
+    people = [{"id": "u_listing", "name": "上新-小李", "username": "listing", "role": "listing", "role_label": "上新专员"}, {"id": "u_manager", "name": "主决策-王总", "username": "manager", "role": "manager", "role_label": "主决策"}]
+
+    def cases(route):
+        route.fulfill(status=200, content_type="application/json", body=json.dumps({"cases": [state["summary"]], "summary": {"mine": 1, "overdue": 0, "open": 1, "completed": 0, "total": 1}, "role": "operator", "scope": "mine"}, ensure_ascii=False))
+
+    def post_comment(route):
+        body = json.loads(route.request.post_data or "{}")
+        bodies.append(body)
+        comment = {"id": "cmt_case_1", "case_id": "selection_case_1", "author_id": "u_operator", "author_name": "运营-小张", "author_role": "operator", "body": body["body"], "mentions": [people[0]], "created_at": "2026-12-24T18:20:00+00:00"}
+        state["detail"]["comments"].append(comment)
+        state["detail"]["comment_count"] = 1
+        route.fulfill(status=200, content_type="application/json", body=json.dumps({"comment": comment}, ensure_ascii=False))
+
+    page.route("**/api/cases?scope=*", cases)
+    page.route("**/api/cases/selection_case_1", lambda route: route.fulfill(status=200, content_type="application/json", body=json.dumps(state["detail"], ensure_ascii=False)))
+    page.route("**/api/cases/mentionable-users", lambda route: route.fulfill(status=200, content_type="application/json", body=json.dumps({"users": people}, ensure_ascii=False)))
+    page.route("**/api/cases/selection_case_1/comments", post_comment)
+    sign_in(page, "运营-小张")
+    expect(page.locator(".case-table tbody tr")).to_have_count(1, timeout=20_000)
+    page.locator(".case-table tbody tr").click()
+    expect(page.locator(".case-comments-card")).to_be_visible()
+    page.locator(".case-mention-pick").filter(has_text="@上新-小李").click()
+    expect(page.locator("#case-comment-input")).to_have_value(re.compile("@上新-小李"))
+    page.locator("#case-comment-input").fill("@上新-小李 请核对 SKU-A 的尺码表和主图 brief")
+    page.get_by_role("button", name="发表评论", exact=True).click()
+    expect(page.get_by_text("评论已发布，被提及的成员会收到提醒", exact=False)).to_be_visible(timeout=20_000)
+    expect(page.locator(".case-comment p")).to_contain_text("请核对 SKU-A 的尺码表")
+    expect(page.locator(".case-comment .case-mention")).to_have_text("@上新-小李")
+    assert bodies and "@上新-小李" in bodies[-1]["body"]
+
+
+def test_case_nudge_escalates_overdue_work_to_target_role(page: Page) -> None:
+    summary = {**_case_summary(), "overdue": True, "my_action": False}
+    detail = {**summary, "handoff": None, "handoffs": [], "approvals": [], "timeline": [], "comments": [], "reminders": [], "evidence": [], "workflows": []}
+    state = {"summary": summary, "detail": detail}
+    bodies = []
+
+    def post_nudge(route):
+        body = json.loads(route.request.post_data or "{}")
+        bodies.append(body)
+        reminder = {"id": "rem_case_1", "workflow_id": "selection_case_1", "target_role": "operator", "target_user": "", "level": "urgent", "message": "请尽快处理：确认选品结论（Case selection_case_1）", "status": "open", "created_by": "主决策-王总", "created_at": "2026-12-24T18:30:00+00:00", "due_at": summary["due_at"], "source": "case_nudge", "dedupe_key": "", "resolved_at": ""}
+        state["detail"]["reminders"].append(reminder)
+        route.fulfill(status=200, content_type="application/json", body=json.dumps({"reminder": reminder, "case_id": "selection_case_1"}, ensure_ascii=False))
+
+    page.route("**/api/cases?scope=*", lambda route: route.fulfill(status=200, content_type="application/json", body=json.dumps({"cases": [state["summary"]], "summary": {"mine": 1, "overdue": 1, "open": 1, "completed": 0, "total": 1}, "role": "manager", "scope": "mine"}, ensure_ascii=False)))
+    page.route("**/api/cases/selection_case_1", lambda route: route.fulfill(status=200, content_type="application/json", body=json.dumps(state["detail"], ensure_ascii=False)))
+    page.route("**/api/cases/mentionable-users", lambda route: route.fulfill(status=200, content_type="application/json", body='{"users": []}'))
+    page.route("**/api/cases/selection_case_1/nudge", post_nudge)
+    sign_in(page, "主决策-王总")
+    expect(page.locator(".case-table tbody tr")).to_have_count(1, timeout=20_000)
+    page.locator(".case-table tbody tr").click()
+    expect(page.locator(".case-next-card")).to_contain_text("等待运营处理")
+    page.get_by_role("button", name="超时升级催办", exact=True).click()
+    expect(page.get_by_text("已发送紧急催办并升级提醒", exact=False)).to_be_visible(timeout=20_000)
+    expect(page.get_by_text("催办与提醒", exact=False)).to_be_visible()
+    expect(page.locator(".case-reminder-row")).to_contain_text("确认选品结论")
+    assert bodies and bodies[-1]["urgent"] is True
+
+
+def test_mention_notification_opens_the_case_detail(page: Page) -> None:
+    summary = {**_case_summary(), "comment_count": 1, "mentions_me": 1}
+    detail = {**summary, "handoff": None, "handoffs": [], "approvals": [], "timeline": [], "comments": [], "reminders": [], "evidence": [], "workflows": []}
+    reminder = {"id": "rem_mention_1", "workflow_id": "selection_case_1", "target_role": "listing", "target_user": "listing", "level": "info", "message": "主决策-王总 在 Case 评论中提到你：@上新-小李 请核对 SKU-B 尺码表", "status": "open", "created_by": "主决策-王总", "created_at": "2026-12-24T18:30:00+00:00", "due_at": "", "source": "case_mention", "dedupe_key": "dedupe", "resolved_at": ""}
+    page.route("**/api/management/my-reminders", lambda route: route.fulfill(status=200, content_type="application/json", body=json.dumps({"reminders": [reminder]}, ensure_ascii=False)))
+    page.route("**/api/cases?scope=*", lambda route: route.fulfill(status=200, content_type="application/json", body=json.dumps({"cases": [summary], "summary": {"mine": 0, "overdue": 0, "open": 1, "completed": 0, "total": 1}, "role": "listing", "scope": "all"}, ensure_ascii=False)))
+    page.route("**/api/cases/selection_case_1", lambda route: route.fulfill(status=200, content_type="application/json", body=json.dumps(detail, ensure_ascii=False)))
+    page.route("**/api/cases/mentionable-users", lambda route: route.fulfill(status=200, content_type="application/json", body='{"users": []}'))
+    sign_in(page, "上新-小李")
+    page.locator(".wb-notification-button").click()
+    expect(page.locator(".wb-notification-drawer")).to_contain_text("催办与提及", timeout=20_000)
+    page.locator(".wb-notification-drawer .wb-notification-row").filter(has_text="提及").click()
+    expect(page.locator(".case-detail-head h2")).to_contain_text("SKU-A", timeout=20_000)
+    expect(page.locator(".case-detail-head h2")).to_contain_text("轻薄短款羽绒服")

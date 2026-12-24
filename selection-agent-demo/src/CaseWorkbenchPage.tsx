@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Button, Card, Drawer, Empty, Input, Modal, Segmented, Skeleton, Tag, message } from 'antd'
 import type { AuthUser } from './authApi'
 import type { Page } from './appConfig'
-import { fetchCase, fetchCases, type CaseDetail, type CaseSummary } from './caseApi'
+import { createCaseComment, fetchCase, fetchCases, fetchMentionableUsers, nudgeCase, type CaseDetail, type CaseSummary, type MentionableUser } from './caseApi'
 import { confirmSelection, decideApproval } from './workflowApi'
 import AppIcon from './icons'
 import './case.css'
@@ -12,6 +12,8 @@ type Props = {
   onNavigate: (page: Page) => void
   onOpenWorkflow: (workflowId: string) => void | Promise<void>
   onStartListing: (handoff: Record<string, any>) => Promise<void>
+  focusCaseId?: string
+  onFocusHandled?: () => void
 }
 
 const STEPS = ['选品分析', '运营确认', '主决策审批', '上新准备', '上线复盘']
@@ -57,7 +59,12 @@ function ApprovalDiff({ approval }: { approval: Record<string, any> }) {
   </div>
 }
 
-export default function CaseWorkbenchPage({ user, onNavigate, onOpenWorkflow, onStartListing }: Props) {
+function MentionText({ text }: { text: string }) {
+  const parts = text.split(/(@[^\s@，。,.!?;:]+)/g).filter(Boolean)
+  return <>{parts.map((part, index) => part.startsWith('@') ? <mark className="case-mention" key={index}>{part}</mark> : <span key={index}>{part}</span>)}</>
+}
+
+export default function CaseWorkbenchPage({ user, onNavigate, onOpenWorkflow, onStartListing, focusCaseId, onFocusHandled }: Props) {
   const [cases, setCases] = useState<CaseSummary[]>([])
   const [summary, setSummary] = useState({ mine: 0, overdue: 0, open: 0, completed: 0, total: 0 })
   const [scope, setScope] = useState<'mine' | 'all'>(user.role === 'admin' ? 'all' : 'mine')
@@ -72,6 +79,11 @@ export default function CaseWorkbenchPage({ user, onNavigate, onOpenWorkflow, on
   const [decisionComment, setDecisionComment] = useState('')
   const [decisionBusy, setDecisionBusy] = useState(false)
   const canDecide = user.permissions.includes('approval:decide')
+  const canNudge = user.permissions.includes('task:remind')
+  const [mentionable, setMentionable] = useState<MentionableUser[]>([])
+  const [commentBody, setCommentBody] = useState('')
+  const [commentBusy, setCommentBusy] = useState(false)
+  const [nudgeBusy, setNudgeBusy] = useState(false)
 
   const load = useCallback(async (quiet = false) => {
     if (!quiet) setLoading(true)
@@ -88,6 +100,7 @@ export default function CaseWorkbenchPage({ user, onNavigate, onOpenWorkflow, on
   }, [scope])
 
   useEffect(() => { void load() }, [load])
+  useEffect(() => { fetchMentionableUsers().then(payload => setMentionable(payload.users)).catch(() => setMentionable([])) }, [])
 
   const openCase = async (caseId: string) => {
     setSelectedId(caseId)
@@ -97,6 +110,13 @@ export default function CaseWorkbenchPage({ user, onNavigate, onOpenWorkflow, on
     catch (err) { message.error((err as Error).message) }
     finally { setDetailLoading(false) }
   }
+
+  useEffect(() => {
+    if (!focusCaseId) return
+    setScope('all')
+    void openCase(focusCaseId)
+    onFocusHandled?.()
+  }, [focusCaseId])
 
   const reloadDetail = async () => {
     if (!selectedId) return
@@ -125,6 +145,33 @@ export default function CaseWorkbenchPage({ user, onNavigate, onOpenWorkflow, on
       await reloadDetail()
     } catch (err) { message.error((err as Error).message) }
     finally { setDecisionBusy(false) }
+  }
+
+  const submitComment = async () => {
+    if (!selectedId || !commentBody.trim() || commentBusy) return
+    setCommentBusy(true)
+    try {
+      await createCaseComment(selectedId, commentBody.trim())
+      setCommentBody('')
+      message.success('评论已发布，被提及的成员会收到提醒')
+      await reloadDetail()
+    } catch (err) { message.error((err as Error).message) }
+    finally { setCommentBusy(false) }
+  }
+
+  const insertMention = (name: string) => {
+    setCommentBody(current => `${current}${current && !current.endsWith(' ') ? ' ' : ''}@${name} `)
+  }
+
+  const submitNudge = async () => {
+    if (!detail || nudgeBusy) return
+    setNudgeBusy(true)
+    try {
+      await nudgeCase(detail.id, { urgent: Boolean(detail.overdue) })
+      message.success(detail.overdue ? '已发送紧急催办并升级提醒' : '已催办下一责任岗位')
+      await reloadDetail()
+    } catch (err) { message.error((err as Error).message) }
+    finally { setNudgeBusy(false) }
   }
 
   const pendingApprovals = detail ? detail.approvals.filter(item => item.status === 'pending') : []
@@ -189,8 +236,8 @@ export default function CaseWorkbenchPage({ user, onNavigate, onOpenWorkflow, on
           <thead><tr><th>案件 / SKU</th><th>当前阶段</th><th>下一步</th><th>关键指标</th><th>证据</th><th>时效</th><th /></tr></thead>
           <tbody>
             {cases.map(item => <tr key={item.id} onClick={() => void openCase(item.id)} tabIndex={0} onKeyDown={event => { if (event.key === 'Enter') void openCase(item.id) }}>
-              <td><div className="case-name"><strong>{item.title}</strong><small>{item.id} · {item.channel || '未指定渠道'} · {item.kind}</small></div></td>
-              <td><Tag color={stageTone(item)}>{item.stage}</Tag>{item.overdue && <Tag color="red">超时</Tag>}</td>
+              <td><div className="case-name"><strong>{item.title}</strong><small>{item.id} · {item.channel || '未指定渠道'} · {item.kind} · {item.comment_count} 评论</small></div></td>
+              <td><Tag color={stageTone(item)}>{item.stage}</Tag>{item.overdue && <Tag color="red">超时</Tag>}{item.mentions_me > 0 && <Tag color="blue">@我 {item.mentions_me}</Tag>}</td>
               <td><strong>{item.next_action}</strong><small>{item.next_role_label} · {item.pending_approval_count} 个待审批</small></td>
               <td><div className="case-inline-metrics"><span>毛利 <b>{pct(item.key_metrics.gross_margin_rate)}</b></span><span>风险 <b>{item.key_metrics.risk_total ?? '—'}</b></span><span>准备度 <b>{item.key_metrics.readiness_score ?? '—'}</b></span></div></td>
               <td>{item.evidence_count} 条<small>{item.artifact_count} 个产物</small></td>
@@ -221,9 +268,31 @@ export default function CaseWorkbenchPage({ user, onNavigate, onOpenWorkflow, on
         <Card size="small" className="case-next-card" title={<span><AppIcon name="assistant" size={15} /> 下一步 · {detail.next_action}</span>}>
           <div className="case-action-row">
             <p>当前责任角色：<b>{detail.next_role_label}</b>。{detail.my_action ? '这是你应该处理的案件。' : '你可以查看案件记录，但不能代替该角色执行操作。'}</p>
-            <Button type="primary" loading={actionBusy} disabled={!detail.my_action && detail.action_type !== 'open_workflow'} onClick={() => void runAction()}>{detail.my_action ? detail.next_action : detail.action_type === 'open_workflow' ? '查看工作流' : `等待${detail.next_role_label}处理`}</Button>
+            <div className="case-action-buttons">
+              {canNudge && detail.status === 'open' && detail.next_role && detail.next_role !== user.role && <Button size="small" loading={nudgeBusy} onClick={() => void submitNudge()}>{detail.overdue ? '超时升级催办' : '催办'}</Button>}
+              <Button type="primary" loading={actionBusy} disabled={!detail.my_action && detail.action_type !== 'open_workflow'} onClick={() => void runAction()}>{detail.my_action ? detail.next_action : detail.action_type === 'open_workflow' ? '查看工作流' : `等待${detail.next_role_label}处理`}</Button>
+            </div>
           </div>
         </Card>
+
+        <Card size="small" title={<span>讨论<span className="case-count">{detail.comments.length}</span></span>} className="case-comments-card">
+          {detail.comments.length ? <div className="case-comments">{detail.comments.map(comment => <div className="case-comment" key={comment.id}>
+            <div className="case-comment-head"><b>{comment.author_name}</b><Tag>{ROLE_LABEL[comment.author_role] || comment.author_role}</Tag><small>{new Date(comment.created_at).toLocaleString('zh-CN', { hour12: false })}</small></div>
+            <p><MentionText text={comment.body} /></p>
+          </div>)}</div> : <p className="wb-note">还没有讨论。补充事实、风险或下一步建议，或 @ 成员一起确认。</p>}
+          <div className="case-comment-compose">
+            <div className="case-mention-row"><span>提及成员</span>{mentionable.filter(member => member.id !== user.id).map(member => <button type="button" key={member.id} className="case-mention-pick" onClick={() => insertMention(member.name)}>@{member.name}</button>)}</div>
+            <Input.TextArea id="case-comment-input" value={commentBody} onChange={event => setCommentBody(event.target.value)} rows={3} maxLength={2000} placeholder="写下你的判断，或 @成员 请对方确认…" />
+            <div className="case-comment-actions"><small>输入 @ 可提及成员；被提及者会在通知中心收到提醒</small><Button type="primary" size="small" loading={commentBusy} disabled={!commentBody.trim()} onClick={() => void submitComment()}>发表评论</Button></div>
+          </div>
+        </Card>
+
+        {detail.reminders.length > 0 && <Card size="small" title={<span>催办与提醒<span className="case-count">{detail.reminders.length}</span></span>}>
+          {detail.reminders.slice(0, 8).map(item => <div className="case-reminder-row" key={item.id}>
+            <Tag color={item.level === 'urgent' ? 'red' : item.level === 'attention' ? 'orange' : 'blue'}>{item.source === 'case_mention' ? '提及' : item.source === 'case_nudge' ? '催办' : '提醒'}</Tag>
+            <div><b>{item.message}</b><small>{item.created_by} · {ROLE_LABEL[item.target_role] || item.target_role} · {item.status === 'open' ? '待处理' : '已确认'} · {new Date(item.created_at).toLocaleString('zh-CN', { hour12: false })}</small></div>
+          </div>)}
+        </Card>}
 
         {detail.next_role === 'manager' && pendingApprovals.length > 0 && <Card id="case-approval-panel" size="small" className="case-approval-panel" title={<span>待主决策审批 <Tag color="orange">{pendingApprovals.length}</Tag></span>}>
           <p className="wb-note">审批只针对下方列出的变更；驳回必须写明原因，批准和驳回都会写入审批记录与审计日志。</p>

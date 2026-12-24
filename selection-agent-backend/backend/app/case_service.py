@@ -12,6 +12,7 @@ import json
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+from app.case_collab import comments_by_case, list_comments
 from app.platform_db import AssistantTask, session_scope
 from app.workflows import store
 
@@ -239,6 +240,7 @@ def list_cases(user: dict[str, Any], *, scope: str = "mine") -> dict[str, Any]:
     handoffs = snapshot["handoffs"]
     org = str((user.get("scope") or {}).get("org") or "demo")
     tasks = _load_tasks(org)
+    comments = comments_by_case(org)
     by_selection: dict[str, dict[str, Any]] = {}
     for handoff in handoffs:
         key = str(handoff.get("selection_workflow_id") or "")
@@ -279,8 +281,11 @@ def list_cases(user: dict[str, Any], *, scope: str = "mine") -> dict[str, Any]:
             cases.append(_build_case("market", selection=None, selection_handoff=None, listing=None, review=None, market=item, all_handoffs=by_selection, tasks=tasks))
         elif item.get("type") == "post_launch_review" and key not in attached_reviews:
             cases.append(_build_case("review", selection=None, selection_handoff=None, listing=None, review=item, market=None, all_handoffs=by_selection, tasks=tasks))
+    user_id = str(user.get("id") or user.get("username") or "")
     for item in cases:
         item["my_action"] = bool(item.get("next_role") == user.get("role"))
+        item["comment_count"] = len(comments.get(item["id"], []))
+        item["mentions_me"] = sum(1 for comment in comments.get(item["id"], []) if comment.get("author_id") != user_id and any(mention.get("id") == user_id for mention in comment.get("mentions") or []))
     filtered = [item for item in cases if not scope or scope == "all" or item["my_action"]]
     filtered.sort(key=lambda item: (not item["overdue"], item.get("status") != "open", -( _parse_dt(item.get("updated_at")) or now).timestamp()))
     summary = {
@@ -301,6 +306,7 @@ def get_case(case_id: str, user: dict[str, Any]) -> dict[str, Any] | None:
         return None
     org = str((user.get("scope") or {}).get("org") or "demo")
     tasks = _load_tasks(org)
+    comments = list_comments(org, case_id)
     listing_by_id = {key: item for key, item in workflows.items() if item.get("type") == "listing"}
     review_by_listing: dict[str, dict[str, Any]] = {}
     for key, item in workflows.items():
@@ -359,6 +365,8 @@ def get_case(case_id: str, user: dict[str, Any]) -> dict[str, Any] | None:
         "handoffs": handoffs,
         "approvals": approvals,
         "evidence": evidence,
+        "comments": comments,
+        "reminders": [item for item in store.list_reminders(limit=500) if str(item.get("workflow_id") or "") in set(built.get("workflow_ids") or []) | {case_id}],
         "timeline": timeline[:80],
         "workflows": [
             {"id": item.get("id"), "type": item.get("type"), "title": item.get("title"), "status": item.get("status"), "current_step": item.get("current_step"), "sku": item.get("sku"), "created_at": item.get("created_at"), "updated_at": item.get("updated_at")}
