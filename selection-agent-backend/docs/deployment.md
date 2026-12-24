@@ -58,10 +58,10 @@ python -m app.scripts.seed_demo_db
 
 ## 3. 前端
 
-前端是独立目录 `selection-agent-demo`，与 `selection-agent-backend` 平级：
+前端是独立目录 `selection-agent-frontend`，与 `selection-agent-backend` 平级：
 
 ```bash
-cd ../../selection-agent-demo
+cd ../../selection-agent-frontend
 npm install
 npm run build      # 产出 dist/
 ```

@@ -51,7 +51,7 @@ python -m pip install -r requirements.txt
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 # 2) 前端（另开终端，注意前端是 backend 的兄弟目录）
-cd ../../selection-agent-demo
+cd ../../selection-agent-frontend
 npm install
 npm run dev
 ```
@@ -129,7 +129,7 @@ python -m app.scripts.export_handoff --run-json runs/<session>.json --out runs/h
 前端：
 
 ```bash
-cd ../../selection-agent-demo
+cd ../../selection-agent-frontend
 npx tsc -b --force   # 类型检查
 npm run build        # vite 打包
 ```
@@ -164,7 +164,7 @@ demo/
 │   │   ├── runs/                 # 会话 state JSON / 运营工作区（忽略进 Git）
 │   │   └── .env                  # 模型配置（交付前删除）
 │   └── README.md
-├── selection-agent-demo/         # 前端：React18 + TS + Vite + AntD 统一对话工作台
+├── selection-agent-frontend/         # 前端：React18 + TS + Vite + AntD 统一对话工作台
 │   ├── src/
 │   │   ├── App.tsx               # 领域对话、历史会话、运营工作区
 │   │   ├── main.tsx              # 入口与 AntD 主题
@@ -178,7 +178,7 @@ demo/
 └── README.md
 ```
 
-> 前端是独立目录 `selection-agent-demo`，与 `selection-agent-backend` 平级（不是它的子目录），启动时注意路径。
+> 前端是独立目录 `selection-agent-frontend`，与 `selection-agent-backend` 平级（不是它的子目录），启动时注意路径。
 
 ## 六、六个 Skill 一览
 

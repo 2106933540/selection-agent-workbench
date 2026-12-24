@@ -32,7 +32,7 @@ cd selection-agent-backend/backend
 python -m alembic upgrade head
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 
-cd selection-agent-demo
+cd selection-agent-frontend
 npm run dev -- --host 127.0.0.1 --port 5179
 ```
 
@@ -50,7 +50,7 @@ python -m pytest e2e -q
 ## 生产构建验证
 
 ```powershell
-cd selection-agent-demo
+cd selection-agent-frontend
 npm run build
 npm run preview -- --host 127.0.0.1 --port 4180
 

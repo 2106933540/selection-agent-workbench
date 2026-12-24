@@ -182,7 +182,7 @@ MODEL_NAME=deepseek-chat
 需要 Node.js。项目依赖已经安装时，在 PowerShell 运行：
 
 ```powershell
-cd selection-agent-demo
+cd selection-agent-frontend
 npm install
 npm run dev
 ```
@@ -192,7 +192,7 @@ npm run dev
 ### 构建与测试
 
 ```powershell
-cd selection-agent-demo
+cd selection-agent-frontend
 npm run build
 
 cd ../selection-agent-backend/backend
@@ -336,7 +336,7 @@ python -m app.legacy_migration --source runs/workflows.sqlite3
 
 ```text
 selection-agent-backend/  选品 Agent 后端、运营工作区 API 与测试
-selection-agent-demo/     React 多岗位运营工作台
+selection-agent-frontend/     React 多岗位运营工作台
 docs/                     产品大纲、演示脚本、设计系统与安全检查
 ```
 

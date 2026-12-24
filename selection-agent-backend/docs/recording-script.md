@@ -66,7 +66,7 @@
 
 ## 3:50–4:20 项目目录
 
-**画面**：切到 VS Code，展开 `selection-agent-backend/backend/app`、`selection-agent-backend/tests`、平级的 `selection-agent-demo/src`。**不要展开 `.env`。**
+**画面**：切到 VS Code，展开 `selection-agent-backend/backend/app`、`selection-agent-backend/tests`、平级的 `selection-agent-frontend/src`。**不要展开 `.env`。**
 
 **口播**：
 > 目录里，`agent/` 是手写 ReAct 循环，`skills/` 是六个独立 Skill，`chat/` 是选品聊天编排，`ops.py` 是运营工作区和领域对话接口，`datasource/` 统一粘贴、文件、数据库三条通道，`rules/` 和 `scenario.json` 是业务口径配置。前端 `App.tsx` 负责历史会话、领域对话和材料/任务/客服/运行工作区。

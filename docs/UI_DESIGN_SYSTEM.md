@@ -72,7 +72,7 @@
 
 ## 3. 色彩
 
-核心 token 定义在 `selection-agent-demo/src/tokens.css`，Ant Design token 在 `ThemeProvider.tsx` 中同步。
+核心 token 定义在 `selection-agent-frontend/src/tokens.css`，Ant Design token 在 `ThemeProvider.tsx` 中同步。
 
 | 用途 | 示例 |
 | --- | --- |
