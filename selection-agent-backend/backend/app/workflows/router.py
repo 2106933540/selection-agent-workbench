@@ -18,6 +18,7 @@ from app.listing import ListingWorkflowRequest, execute_listing_workflow
 from app import industry
 from app.workflows import store
 from app.audit import record_audit
+from app.platform_db import AssistantTask, session_scope
 from app.workflows.adapters import import_selection_session, persist_listing_result
 from app.workflows.review import ReviewRequest, run_review
 
@@ -56,16 +57,50 @@ class BatchApprovalDecision(BaseModel):
     decided_by: str = Field(default="human", max_length=80)
 
 
-def _after_approval(approval: dict[str, Any], user: dict[str, Any]) -> None:
-    if approval.get("status") != "approved":
+def _advance_assistant_tasks(
+    user: dict[str, Any],
+    workflow_ids: list[str],
+    from_statuses: set[str],
+    to_status: str,
+    *,
+    set_workflow_id: str | None = None,
+) -> None:
+    ids = [item for item in workflow_ids if item]
+    if not ids:
         return
-    workflow = store.get_workflow(str(approval.get("workflow_id") or ""))
+    org = str((user.get("scope") or {}).get("org") or "demo")
+    with session_scope() as db:
+        rows = (
+            db.query(AssistantTask)
+            .filter(
+                AssistantTask.org_id == org,
+                AssistantTask.workflow_id.in_(ids),
+                AssistantTask.status.in_(from_statuses),
+            )
+            .all()
+        )
+        for row in rows:
+            row.status = to_status
+            if set_workflow_id:
+                row.workflow_id = set_workflow_id
+
+
+def _after_approval(approval: dict[str, Any], user: dict[str, Any]) -> None:
+    workflow_id = str(approval.get("workflow_id") or "")
+    status = approval.get("status")
+    if status == "rejected":
+        _advance_assistant_tasks(user, [workflow_id], {"waiting_approval"}, "cancelled")
+        return
+    if status != "approved":
+        return
+    workflow = store.get_workflow(workflow_id)
     if workflow and workflow.get("type") == "selection":
         try:
             store.create_handoff_for_selection(workflow["id"], actor=str(user.get("name") or user.get("username") or "manager"))
         except (KeyError, ValueError):
             # 审批动作已完成；交接只在全部审批通过后生成，失败不反向破坏审批结果。
-            return
+            pass
+    _advance_assistant_tasks(user, [workflow_id], {"waiting_approval"}, "waiting_handoff")
 
 
 @router.post("/approvals/batch")
@@ -177,6 +212,12 @@ def accept_handoff(handoff_id: str, user: dict = Depends(require_permission("lis
         item = store.accept_handoff(handoff_id, str(user.get("name") or user.get("username") or "listing"), str(user.get("username") or ""))
     except (KeyError, ValueError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    _advance_assistant_tasks(
+        user,
+        [str(item.get("selection_workflow_id") or "")],
+        {"waiting_handoff"},
+        "completed",
+    )
     record_audit("handoff.accept", user=user, resource_type="handoff", resource_id=handoff_id, detail={"status": item.get("status"), "assignee": item.get("assignee")})
     return {"handoff": item}
 
@@ -212,6 +253,13 @@ def confirm_selection(session_id: str, user: dict = Depends(require_permission("
         raise HTTPException(status_code=404, detail="选品工作流不存在") from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    _advance_assistant_tasks(
+        user,
+        [session_id, workflow_id],
+        {"waiting_confirmation"},
+        "waiting_approval",
+        set_workflow_id=workflow_id,
+    )
     record_audit("selection.confirm", user=user, resource_type="workflow", resource_id=workflow_id, detail={"status": workflow.get("status")})
     return {"workflow": workflow}
 

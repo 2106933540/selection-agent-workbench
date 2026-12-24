@@ -9,6 +9,7 @@ import type { AuthUser } from './authApi'
 import AppIcon from './icons'
 import AssistantHome from './AssistantHome'
 import { updateAssistantTask, type AssistantPlan } from './assistantApi'
+import AssistantTaskCenter from './AssistantTaskCenter'
 import SelectionResultPanel, { type SelectionResult } from './features/selection/SelectionResultPanel'
 import { numText, pctText, riskColor, usageText } from './features/selection/format'
 import VoicePanel, { type Feedback, type VoiceResult } from './features/voice/VoicePanel'
@@ -123,6 +124,7 @@ function isDefaultThreadTitle(title: string): boolean {
 export default function App({ user, onLogout }: { user: AuthUser; onLogout: () => Promise<void> }) {
   const [page, setPage] = useState<Page>('assistant')
   const [activeAssistantTaskId, setActiveAssistantTaskId] = useState<string | null>(null)
+  const [assistantSettingsRequest, setAssistantSettingsRequest] = useState(false)
   const [tab, setTab] = useState<Tab>('chat')
   const [llmMode, setLlmMode] = useState<string | null>(null)
   const [selectionResult, setSelectionResult] = useState<SelectionResult | null>(() => readJson(SELECTION_RESULT_KEY, null))
@@ -301,6 +303,11 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
     setSidebarOpen(false)
     if (thread.server) await hydrateServerThread(thread)
   }
+  const openAssistantSettings = () => {
+    setAssistantSettingsRequest(true)
+    setPage('assistant')
+  }
+
   const openPage = (next: Page) => {
     setSidebarOpen(false)
     if (!isDomainPage(next)) { setPage(next); return }
@@ -1410,7 +1417,7 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
         </div>
         <div className={`wb-task-step ${stepState(false, selectionConfirmed)}`}>
           <span>4</span><div><b>主决策审批并交接</b><small>审批通过后自动生成上新任务</small></div>
-          <Button size="small" disabled={!selectionConfirmed} onClick={() => { setPage('workspace') }}>查看我的任务</Button>
+          <Button size="small" disabled={!selectionConfirmed} onClick={() => { setPage('workspace') }}>查看任务中心</Button>
         </div>
       </div>
     </Card>
@@ -1640,6 +1647,8 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
 
   const renderWorkspace = () => (
     <div className="wb-page-stack">
+      <AssistantTaskCenter onNavigate={openPage} />
+      <div className="wb-section-heading"><b>运营任务</b><span>材料、待办和最近运行</span></div>
       <Card className="ops-panel" size="small" title="当前商品" extra={<Tag>{currentProduct ? currentProduct.sku : '未添加'}</Tag>}>
         {currentProduct
           ? <p className="ops-muted">当前商品来自最近一次选品/上新结果：{currentProduct.name}（{currentProduct.sku}）。</p>
@@ -1811,7 +1820,7 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
           <Input size="small" type="number" min={0} max={5} step={0.1} value={reviewRating} onChange={event => setReviewRating(event.target.value)} placeholder="实际评分 0-5" aria-label="实际评分" />
           <Input size="small" value={reviewNotes} onChange={event => setReviewNotes(event.target.value)} placeholder="备注（可选）" aria-label="复盘备注" />
           <Button size="small" type="primary" loading={reviewLoading} onClick={() => void submitReview()}>生成复盘</Button>
-        </div> : <div className="wb-result-actions"><Button size="small" type="primary" onClick={() => user.role === 'operator' ? openPage('workspace') : openPage('management')}>{user.role === 'operator' ? '查看我的任务' : '查看管理总览'}</Button><span className="wb-note">复盘需要一条已生成的上新工作流。</span></div>}
+        </div> : <div className="wb-result-actions"><Button size="small" type="primary" onClick={() => user.role === 'operator' ? openPage('workspace') : openPage('management')}>{user.role === 'operator' ? '查看任务中心' : '查看管理总览'}</Button><span className="wb-note">复盘需要一条已生成的上新工作流。</span></div>}
         {reviewError && <p className="wb-error">{reviewError}</p>}
       </Card>
       {!reviewResult && renderGuideCard('复盘方法', 'Review Analyst', [
@@ -1866,9 +1875,9 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
             <Button size="small" onClick={() => { setPage('selection'); setTab('result') }}>查看结果总结</Button>
           </> : <><p className="wb-note">还没有选品结果。先用样例或自己的资料跑一次，看看 Agent 如何形成结论。</p><Button size="small" onClick={() => startConversation('selection')}>进入选品分析</Button></>}
         </Card>
-        <Card className="ops-panel" size="small" title="我的任务" extra={<Tag>{tasks.filter(task => task.status === '待处理').length} 项待办</Tag>}>
-          <p className="wb-note">材料 {materials.length} 份 · 运行记录 {runs.length} 条。任务、材料和最近运行集中在“我的任务”。</p>
-          <Button size="small" onClick={() => openPage('workspace')}>打开我的任务</Button>
+        <Card className="ops-panel" size="small" title="运营任务" extra={<Tag>{tasks.filter(task => task.status === '待处理').length} 项待办</Tag>}>
+          <p className="wb-note">材料 {materials.length} 份 · 运行记录 {runs.length} 条。AI 任务、运营任务、材料和最近运行集中在“任务中心”。</p>
+          <Button size="small" onClick={() => openPage('workspace')}>打开任务中心</Button>
         </Card>
         <Card className="ops-panel" size="small" title="上新进度" extra={<Tag>{handoffs.length} 个交接</Tag>}>
           {handoffs.length ? <div className="wb-home-lines">{handoffs.slice(0, 3).map(item => <div key={item.id}><b>{item.selection?.sku || '—'}</b><small>{item.status === 'completed' ? '已完成' : item.status === 'accepted' ? '上新处理中' : '等待上新接手'}</small></div>)}</div> : <p className="wb-note">选品审批通过后，系统会自动生成上新交接任务，不需要你执行上架。</p>}
@@ -2018,7 +2027,7 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
     if (!activeAssistantTaskId || selectionLoading || !selectionResult) return
     const taskId = activeAssistantTaskId
     setActiveAssistantTaskId(null)
-    void updateAssistantTask(taskId, { status: 'waiting_approval', workflowId: selectionResult.sessionId }).catch(() => undefined)
+    void updateAssistantTask(taskId, { status: 'waiting_confirmation', workflowId: selectionResult.sessionId }).catch(() => undefined)
   }, [activeAssistantTaskId, selectionLoading, selectionResult])
 
   const launchAssistantPlan = (plan: AssistantPlan, assistantGoal: string, assistantTaskId?: string) => {
@@ -2074,6 +2083,8 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
       packId={packId}
       onSwitchPack={switchPack}
       onLogout={onLogout}
+      requestSettings={assistantSettingsRequest}
+      onSettingsRequestHandled={() => setAssistantSettingsRequest(false)}
     />
   }
 
@@ -2141,7 +2152,7 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
           </div>) : <div className="wb-history-empty">暂无历史任务</div>}
         </div>
 
-        <div className="wb-user-card"><div><b>{user.name}</b><small>{user.role_label}</small></div><Button size="small" onClick={() => void onLogout()}>退出</Button></div>
+        <div className="wb-user-card"><div><b>{user.name}</b><small>{user.role_label}</small></div><div className="wb-user-actions"><Button size="small" onClick={openAssistantSettings}>设置</Button><Button size="small" onClick={() => void onLogout()}>退出</Button></div></div>
       </aside>
       {sidebarOpen && <button type="button" className="wb-sidebar-overlay" aria-label="关闭导航菜单" onClick={() => setSidebarOpen(false)} />}
       <main className="wb-main">
@@ -2150,7 +2161,7 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
           <div className="wb-title"><span className="wb-title-icon"><AppIcon name={pageIcons[page]} size={20} /></span><div><b>{headerTitle}</b><small>{pageDescriptions[page]}</small></div></div>
           <div className="wb-topbar-meta">
             {activePack && <Tag className="wb-chip wb-chip-pack"><AppIcon name="layers" size={14} />{activePack.name}</Tag>}
-            <Tag className="wb-chip"><AppIcon name={user.role === 'manager' || user.role === 'admin' ? 'management' : user.role === 'listing' ? 'listing' : 'workbench'} size={14} />{isConversationPage ? '对话模式' : pageLabels[page]}</Tag>
+            {isConversationPage && <Tag className="wb-chip"><AppIcon name="chat" size={14} />对话模式</Tag>}
             <Popover content={systemPopover} trigger="click" placement="bottomRight" overlayClassName="wb-system-popover-overlay">
               <button type="button" className={`wb-chip wb-chip-system ${backendReady ? 'on' : 'off'}`} aria-label="查看系统状态">
                 <span className="wb-chip-dot" /><AppIcon name="server" size={14} />{backendReady ? '系统正常' : '系统异常'}

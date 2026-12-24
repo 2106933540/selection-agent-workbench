@@ -24,6 +24,7 @@ export default function AuthGate() {
   const [password, setPassword] = useState('')
   const [role, setRole] = useState<AuthUser['role'] | ''>('')
   const [error, setError] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [accounts, setAccounts] = useState<DemoAccount[]>([])
   const [authConfig, setAuthConfig] = useState<AuthConfig | null>(null)
 
@@ -105,12 +106,18 @@ export default function AuthGate() {
       <p>使用本机账号进入对应岗位工作台。</p>
 
       <label className="login-field"><span>账号</span><input autoComplete="username" value={username} onChange={event => setUsername(event.target.value)} placeholder="请输入账号" /></label>
-      <label className="login-field"><span>密码</span><input type="password" autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') void submitLogin() }} placeholder="请输入密码" /></label>
+      <div className="login-field"><span>密码</span>
+        <div className="login-password-wrap">
+          <input type={showPassword ? 'text' : 'password'} autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') void submitLogin() }} placeholder="请输入密码" />
+          <button type="button" className="login-password-toggle" aria-label={showPassword ? '隐藏密码' : '显示密码'} onClick={() => setShowPassword(current => !current)}>{showPassword ? '隐藏' : '显示'}</button>
+        </div>
+      </div>
       <label className="login-field"><span>身份</span>
         <select value={role} onChange={event => setRole(event.target.value as AuthUser['role'] | '')}>
           <option value="">请选择登录身份</option>
           {ROLE_ORDER.map(item => <option key={item} value={item}>{ROLE_META[item].label}</option>)}
         </select>
+        <small className="login-role-hint">{role ? ROLE_META[role].description : '选择身份后显示该岗位的可执行范围。'}</small>
       </label>
 
       {error && <p className="login-error" role="alert">{error}</p>}

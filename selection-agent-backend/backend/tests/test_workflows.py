@@ -176,6 +176,57 @@ def test_selection_session_import_creates_workflow_and_approval(tmp_path, monkey
     assert workflow["usage"]["prompt_tokens"] == 100
 
 
+def test_ai_task_follows_selection_approval_and_handoff(tmp_path, monkeypatch):
+    monkeypatch.setattr("app.agent.loop.RUNS_DIR", tmp_path)
+    state = AgentState(
+        session_id="sess_ai_task",
+        status="done",
+        final_answer="选品分析完成",
+        artifacts={"report": _report(), "materials": []},
+        usage={"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15},
+        trace=[],
+    )
+    (tmp_path / "sess_ai_task.json").write_text(state.model_dump_json(indent=2), encoding="utf-8")
+
+    created = client.post("/api/assistant/tasks", json={"message": "帮我分析这批羽绒服能不能上"})
+    assert created.status_code == 200
+    task = created.json()["task"]
+    assert task["status"] == "routed"
+
+    waiting = client.patch(
+        f"/api/assistant/tasks/{task['id']}",
+        json={"status": "waiting_confirmation", "workflow_id": "sess_ai_task"},
+    )
+    assert waiting.status_code == 200
+    assert waiting.json()["task"]["status"] == "waiting_confirmation"
+
+    confirmed = client.post("/api/workflows/selection/sess_ai_task/confirm")
+    assert confirmed.status_code == 200
+    workflow = confirmed.json()["workflow"]
+    rows = client.get("/api/assistant/tasks?limit=20").json()["tasks"]
+    current = next(item for item in rows if item["id"] == task["id"])
+    assert current["status"] == "waiting_approval"
+    assert current["workflow_id"] == workflow["id"]
+
+    approval = workflow["approvals"][0]
+    approved = client.post(
+        f"/api/workflows/approvals/{approval['id']}/decision",
+        json={"decision": "approved", "comment": "通过", "decided_by": "测试"},
+    )
+    assert approved.status_code == 200
+    rows = client.get("/api/assistant/tasks?limit=20").json()["tasks"]
+    current = next(item for item in rows if item["id"] == task["id"])
+    assert current["status"] == "waiting_handoff"
+
+    handoffs = client.get("/api/workflows/handoffs?status=pending").json()["handoffs"]
+    handoff = next(item for item in handoffs if item.get("selection_workflow_id") == workflow["id"])
+    accepted = client.post(f"/api/workflows/handoffs/{handoff['id']}/accept")
+    assert accepted.status_code == 200
+    rows = client.get("/api/assistant/tasks?limit=20").json()["tasks"]
+    current = next(item for item in rows if item["id"] == task["id"])
+    assert current["status"] == "completed"
+
+
 def test_listing_stream_emits_handoff_events_and_done(tmp_path, monkeypatch):
     monkeypatch.setattr("app.listing.LISTING_DIR", tmp_path / "listing")
     events: list[tuple[str, dict]] = []

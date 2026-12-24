@@ -816,6 +816,7 @@ body {
 .wb-user-card > div { min-width: 0; }
 .wb-user-card b { display: block; overflow: hidden; color: var(--text-primary); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .wb-user-card small { color: var(--text-tertiary); font-size: 10px; }
+.wb-user-actions { display: flex; align-items: center; gap: 6px; flex: none; }
 
 .wb-home-banner.ant-card {
   background:
@@ -1086,3 +1087,45 @@ body {
 .wb-mini-table { width: 100%; border-collapse: collapse; font-size: 11px; }
 .wb-mini-table th, .wb-mini-table td { padding: 7px 8px; border-bottom: 1px solid var(--border-subtle); text-align: left; white-space: nowrap; }
 .wb-mini-table th { color: var(--text-muted); font-weight: 500; }
+
+/* AI task center inside the unified light workbench. */
+.wb-section-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 4px; }
+.wb-section-heading b { color: var(--text-primary); font-size: 14px; }
+.wb-section-heading span { color: var(--text-tertiary); font-size: 10px; }
+.wb-ai-task-title { display: inline-flex; align-items: center; gap: 8px; }
+.wb-ai-task-extra { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.wb-ai-task-extra .ant-tag { margin-inline-end: 0; }
+.wb-ai-task-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 12px 0; }
+.wb-ai-task-tools .ant-input { flex: 1 1 220px; max-width: 360px; }
+.wb-ai-task-list { display: grid; gap: 8px; }
+.wb-ai-task-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 11px 12px; border: 1px solid var(--border-subtle); border-radius: 12px; background: rgba(255, 255, 255, 0.72); color: inherit; cursor: pointer; font: inherit; text-align: left; transition: var(--transition); }
+.wb-ai-task-row:hover { border-color: rgba(79, 130, 255, 0.32); background: #ffffff; box-shadow: 0 8px 22px rgba(30, 61, 110, 0.06); }
+.wb-ai-task-icon { width: 30px; height: 30px; flex: none; display: grid; place-items: center; border-radius: 9px; color: var(--brand-ink); background: #edf4ff; }
+.wb-ai-task-copy { min-width: 0; flex: 1; }
+.wb-ai-task-copy b { display: block; overflow: hidden; color: var(--text-primary); font-size: 12px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.wb-ai-task-copy small { display: block; margin-top: 3px; overflow: hidden; color: var(--text-tertiary); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.wb-ai-task-action { flex: none; color: var(--brand-ink); font-size: 10px; white-space: nowrap; }
+.wb-ai-task-row .ant-tag { flex: none; margin-inline-end: 0; }
+.wb-ai-task-detail-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.wb-ai-task-detail-head small { color: var(--text-tertiary); font-family: var(--font-mono); font-size: 9px; }
+.wb-ai-task-drawer h3 { margin: 16px 0 6px; color: var(--text-primary); font-size: 16px; line-height: 1.5; }
+.wb-ai-task-drawer .wb-note { margin: 8px 0 14px; color: var(--text-secondary); font-size: 11px; line-height: 1.7; }
+.wb-ai-task-facts { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 7px 10px; margin: 14px 0; padding: 12px; border: 1px solid var(--border-subtle); border-radius: 11px; background: var(--surface-subtle); }
+.wb-ai-task-facts > div { display: contents; }
+.wb-ai-task-facts dt { color: var(--text-tertiary); font-size: 11px; }
+.wb-ai-task-facts dd { min-width: 0; margin: 0; color: var(--text-primary); font-size: 11px; overflow-wrap: anywhere; }
+.wb-ai-task-block { margin-top: 12px; padding: 12px; border: 1px solid var(--border-subtle); border-radius: 11px; background: #ffffff; }
+.wb-ai-task-block b { display: block; margin-bottom: 6px; color: var(--text-primary); font-size: 11px; }
+.wb-ai-task-block ul { margin: 0; padding-left: 18px; color: var(--text-secondary); font-size: 11px; line-height: 1.8; }
+.wb-ai-task-block pre { max-height: 180px; margin: 0; overflow: auto; color: var(--text-secondary); font-family: var(--font-mono); font-size: 10px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.wb-ai-task-detail-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 16px; }
+.wb-ai-task-detail-actions + .wb-note { margin-top: 14px; }
+
+@media (max-width: 700px) {
+  .wb-ai-task-row { align-items: flex-start; flex-wrap: wrap; }
+  .wb-ai-task-copy { flex-basis: calc(100% - 42px); }
+  .wb-ai-task-action { margin-left: 40px; }
+  .wb-ai-task-tools { align-items: stretch; }
+  .wb-ai-task-tools .ant-segmented { overflow-x: auto; }
+  .wb-ai-task-tools .ant-input { max-width: none; }
+}

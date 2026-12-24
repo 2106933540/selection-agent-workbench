@@ -90,11 +90,11 @@ def test_assistant_task_needs_input_for_listing():
 
 
 def test_assistant_task_update_status():
-    created = client.post("/api/assistant/tasks", json={"message": "看看有哪些待审批"}).json()["task"]
-    updated = client.patch(f"/api/assistant/tasks/{created['id']}", json={"status": "completed", "workflow_id": "wf-1"})
+    created = client.post("/api/assistant/tasks", json={"message": "帮我分析这批羽绒服能不能上"}).json()["task"]
+    updated = client.patch(f"/api/assistant/tasks/{created['id']}", json={"status": "waiting_confirmation", "workflow_id": "wf-1"})
     assert updated.status_code == 200
     payload = updated.json()["task"]
-    assert payload["status"] == "completed"
+    assert payload["status"] == "waiting_confirmation"
     assert payload["workflow_id"] == "wf-1"
 
 
@@ -102,6 +102,12 @@ def test_assistant_task_update_rejects_invalid_status():
     created = client.post("/api/assistant/tasks", json={"message": "看看有哪些待审批"}).json()["task"]
     response = client.patch(f"/api/assistant/tasks/{created['id']}", json={"status": "not-a-status"})
     assert response.status_code == 422
+
+
+def test_assistant_task_rejects_skipping_human_steps():
+    created = client.post("/api/assistant/tasks", json={"message": "帮我分析这批羽绒服能不能上"}).json()["task"]
+    response = client.patch(f"/api/assistant/tasks/{created['id']}", json={"status": "completed"})
+    assert response.status_code == 409
 
 
 def test_demo_accounts_expose_permission_sets():

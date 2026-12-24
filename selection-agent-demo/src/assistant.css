@@ -223,11 +223,13 @@
 .asst-task-copy { min-width: 0; flex: 1; }
 .asst-task-copy b { display: block; overflow: hidden; color: #33465f; font-size: 11px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .asst-task-copy small { display: block; margin-top: 3px; color: #98a7ba; font-size: 9px; }
-.asst-task-status { flex: none; padding: 3px 7px; border-radius: 999px; color: #7489ac; background: #f0f5fd; font-size: 9px; }
+.asst-task-status { flex: none; padding: 3px 7px; border-radius: 999px; color: #7489ac; background: #f0f5fd; font-size: 10px; }
 .asst-task-status.needs_input { color: #a5732e; background: #fbf1de; }
 .asst-task-status.completed { color: #36886a; background: #e7f7ef; }
 .asst-task-status.failed { color: #b45a5a; background: #fbeaea; }
 .asst-task-status.waiting_approval { color: #9a6b31; background: #fbf2df; }
+.asst-task-status.waiting_confirmation { color: #3f6fd6; background: #edf4ff; }
+.asst-task-status.waiting_handoff { color: #2f7d7a; background: #e9f7f6; }
 .asst-recent-empty { padding: 14px 16px; border: 1px dashed rgba(139, 171, 220, 0.28); border-radius: 13px; color: #9aa9bd; font-size: 10px; line-height: 1.7; }
 
 @media (max-width: 900px) {

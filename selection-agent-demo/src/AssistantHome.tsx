@@ -4,6 +4,7 @@ import type { IndustryPack } from './industryApi'
 import { roleNavigation, type Page } from './appConfig'
 import AppIcon from './icons'
 import AssistantSettings from './AssistantSettings'
+import { taskStatusLabel } from './assistantTaskStatus'
 import { createAssistantTask, fetchAssistantSkills, fetchAssistantTasks, type AssistantPlan, type AssistantSkill, type AssistantTask } from './assistantApi'
 import './assistant.css'
 
@@ -23,11 +24,13 @@ type Props = {
   packId: string
   onSwitchPack: (packId: string) => void
   onLogout: () => Promise<void> | void
+  requestSettings?: boolean
+  onSettingsRequestHandled?: () => void
 }
 
 const isManager = (role: string) => role === 'manager' || role === 'admin'
 
-export default function AssistantHome({ user, activePack, backendReady, llmMode, taskCount, approvalCount, onNavigate, onLaunch, onUpload, onProfessional, onOpenWorkflows, industryPacks, packId, onSwitchPack, onLogout }: Props) {
+export default function AssistantHome({ user, activePack, backendReady, llmMode, taskCount, approvalCount, onNavigate, onLaunch, onUpload, onProfessional, onOpenWorkflows, industryPacks, packId, onSwitchPack, onLogout, requestSettings, onSettingsRequestHandled }: Props) {
   const [skills, setSkills] = useState<AssistantSkill[]>([])
   const [tasks, setTasks] = useState<AssistantTask[]>([])
   const [skillsError, setSkillsError] = useState('')
@@ -61,6 +64,12 @@ export default function AssistantHome({ user, activePack, backendReady, llmMode,
   }, [])
 
   useEffect(() => {
+    if (!requestSettings) return
+    setSettingsOpen(true)
+    onSettingsRequestHandled?.()
+  }, [requestSettings, onSettingsRequestHandled])
+
+  useEffect(() => {
     let mounted = true
     fetchAssistantTasks(6).then(items => { if (mounted) setTasks(items) }).catch(() => { /* 任务历史暂不可用不影响任务入口 */ })
     return () => { mounted = false }
@@ -89,7 +98,6 @@ export default function AssistantHome({ user, activePack, backendReady, llmMode,
 
   const modelLabel = model ? (/deepseek/i.test(model) ? 'DeepSeek' : model) : (llmMode ? (/deepseek/i.test(llmMode) ? 'DeepSeek' : llmMode) : '模型待检测')
 
-  const taskStatusLabel = (status: string) => ({ routed: '已分发', needs_input: '待补充', waiting_approval: '待审批', completed: '已完成', failed: '失败', cancelled: '已取消' }[status] ?? status)
 
   const navSkills = useMemo(() => skills.filter(skill => skill.id !== 'general'), [skills])
   const visibleSkills = useMemo(() => {
@@ -159,7 +167,7 @@ export default function AssistantHome({ user, activePack, backendReady, llmMode,
       <div className="asst-sidebar-scroll">
         <div className="asst-nav">
           <button type="button" className="asst-nav-item active" onClick={() => { setSidebarOpen(false); setSkillOpen(false); setPlanError('') }}><AppIcon name="workbench" size={17} /><span>首页</span></button>
-          <button type="button" className="asst-nav-item" onClick={() => go('workspace')}><AppIcon name="tasks" size={17} /><span>任务</span>{taskCount > 0 && <small>{taskCount}</small>}</button>
+          <button type="button" className="asst-nav-item" onClick={() => go('workspace')}><AppIcon name="tasks" size={17} /><span>任务中心</span>{taskCount > 0 && <small>{taskCount}</small>}</button>
           <button type="button" className="asst-nav-item" onClick={openSkills}><AppIcon name="assistant" size={17} /><span>技能</span></button>
           <button type="button" className="asst-nav-item" onClick={goProfessional}><AppIcon name="management" size={17} /><span>工作台</span></button>
         </div>
@@ -190,8 +198,8 @@ export default function AssistantHome({ user, activePack, backendReady, llmMode,
 
       <div className="asst-sidebar-bottom">
         <div className="asst-automation-card">
-          <b>AI 自动化已接入</b>
-          <span>选品、上新、市场与客服归因可由助手调度；审批和发布前会暂停确认。</span>
+          <b>AI 任务已接入选品流程</b>
+          <span>选品可由助手自动启动；上新、市场、客服会打开对应工作流补资料，审批和发布前仍会暂停。</span>
         </div>
         <div className="asst-user">
           <div className="asst-user-avatar">{user.name.slice(0, 1)}</div>
@@ -208,7 +216,7 @@ export default function AssistantHome({ user, activePack, backendReady, llmMode,
         <div className="asst-workspace"><AppIcon name="layers" size={14} /><span>{activePack?.name ?? '当前行业包'}</span><span>·</span><b>{user.role_label}</b></div>
         <div className="asst-top-actions">
           <span className="asst-status-pill"><i className={`asst-status-dot ${backendReady ? '' : 'off'}`} />{backendReady ? '本机服务正常' : '本机服务未连接'}</span>
-          <span className="asst-model-pill">{modelLabel}</span>
+          <span className="asst-model-pill" title="DeepSeek 用于领域对话；首页意图路由当前为关键词匹配">领域模型 · {modelLabel}</span>
           <button type="button" className="asst-icon-button" aria-label="通知" onClick={() => go(isManager(user.role) ? 'approvals' : 'workspace')}><AppIcon name="bell" size={16} /></button>
         </div>
       </header>
@@ -252,7 +260,7 @@ export default function AssistantHome({ user, activePack, backendReady, llmMode,
             <div className="asst-composer-bar">
               <div className="asst-composer-left">
                 <button type="button" className="asst-tool-pill" onClick={() => fileRef.current?.click()}><AppIcon name="clip" size={14} />{uploadName || '上传资料'}</button>
-                <span className="asst-tool-pill model">{modelLabel}</span>
+                <span className="asst-tool-pill model" title="DeepSeek 用于领域对话；首页意图路由当前为关键词匹配">{modelLabel}</span>
                 <button type="button" className={`asst-tool-pill skill ${skillOpen ? 'active' : ''}`} onClick={() => skillOpen ? setSkillOpen(false) : openSkills()}><AppIcon name="assistant" size={14} />{selectedSkill?.label ?? '技能'}</button>
                 <input ref={fileRef} type="file" accept=".txt,.md,.csv" hidden onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) { setUploadName(file.name); setPlanError(''); void onUpload(file) } }} />
               </div>
@@ -283,7 +291,7 @@ export default function AssistantHome({ user, activePack, backendReady, llmMode,
               </button>)}
               {!visibleSkills.length && <div className="asst-skill-empty">没有匹配的技能</div>}
             </div>
-            <button type="button" className="asst-skills-foot" onClick={() => { setSkillOpen(false); go('more') }}><AppIcon name="settings" size={13} />管理技能</button>
+            <button type="button" className="asst-skills-foot" onClick={() => { setSkillOpen(false); setSettingsOpen(true) }}><AppIcon name="settings" size={13} />查看角色权限</button>
           </div>}
         </div>
 

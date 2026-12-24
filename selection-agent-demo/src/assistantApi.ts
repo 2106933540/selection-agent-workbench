@@ -24,6 +24,9 @@ export type AssistantTask = {
   status: string
   message: string
   workflowId: string | null
+  requiredInputs: string[]
+  autoRun: boolean
+  result: Record<string, unknown> | null
   createdAt: string
   updatedAt: string
 }
@@ -65,6 +68,9 @@ type RawTask = {
   status: string
   message: string
   workflow_id: string | null
+  required_inputs?: string[]
+  auto_run?: boolean
+  result?: Record<string, unknown> | null
   created_at: string
   updated_at: string
 }
@@ -125,6 +131,9 @@ function mapTask(raw: RawTask): AssistantTask {
     status: raw.status,
     message: raw.message,
     workflowId: raw.workflow_id,
+    requiredInputs: raw.required_inputs ?? [],
+    autoRun: Boolean(raw.auto_run),
+    result: raw.result ?? null,
     createdAt: raw.created_at,
     updatedAt: raw.updated_at,
   }
@@ -171,8 +180,11 @@ export async function createAssistantTask(message: string, skillId?: string): Pr
   return { task: mapTask(payload.task), plan: mapPlan(payload.plan) }
 }
 
-export async function fetchAssistantTasks(limit = 8): Promise<AssistantTask[]> {
-  const payload = await request<{ tasks: RawTask[] }>(`/api/assistant/tasks?limit=${limit}`)
+export async function fetchAssistantTasks(limit = 8, filters?: { status?: string; q?: string }): Promise<AssistantTask[]> {
+  const params = new URLSearchParams({ limit: String(limit) })
+  if (filters?.status) params.set('status', filters.status)
+  if (filters?.q) params.set('q', filters.q)
+  const payload = await request<{ tasks: RawTask[] }>(`/api/assistant/tasks?${params.toString()}`)
   return (payload.tasks ?? []).map(mapTask)
 }
 

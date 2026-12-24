@@ -21,7 +21,7 @@ export const roleNavigation: Record<AuthUser['role'], { primary: NavModule[]; se
       { id: 'assistant', label: 'AI 助理', icon: 'assistant', hint: '一句话下达运营任务' },
       { id: 'home', label: '工作台', icon: 'workbench', hint: '开始一项运营任务' },
       { id: 'selection', label: '选品分析', icon: 'selection', hint: '资料 → 结论 → 转交' },
-      { id: 'workspace', label: '我的任务', icon: 'tasks' },
+      { id: 'workspace', label: '任务中心', icon: 'tasks' },
     ],
     secondary: [
       { id: 'voice', label: '客服归因', icon: 'voice' },
@@ -33,7 +33,7 @@ export const roleNavigation: Record<AuthUser['role'], { primary: NavModule[]; se
     primary: [
       { id: 'assistant', label: 'AI 助理', icon: 'assistant', hint: '一句话下达运营任务' },
       { id: 'home', label: '工作台', icon: 'workbench', hint: '待接手的上新任务' },
-      { id: 'workspace', label: '我的任务', icon: 'tasks' },
+      { id: 'workspace', label: '任务中心', icon: 'tasks' },
     ],
     secondary: [
       { id: 'voice', label: '客服归因', icon: 'voice' },
@@ -77,7 +77,7 @@ export const pageLabels: Record<Page, string> = {
   listing: '商品上新',
   voice: '客服问题归因',
   general: '通用运营问答',
-  workspace: '我的任务',
+  workspace: '任务中心',
   market: '市场对比',
   approvals: '审批队列',
   review: '上线复盘',
@@ -95,7 +95,7 @@ export const pageDescriptions: Record<Page, string> = {
   listing: '选品结论 → 上新清单 → 内容与合规',
   voice: '评价 / 退货 / 咨询归因',
   general: '电商运营通用问答',
-  workspace: '材料、待办、最近运行和已保存结果',
+  workspace: 'AI 任务、材料、待办、最近运行和已保存结果',
   market: '官方导出 CSV 一键对比两个关键词/款式',
   approvals: '人工审批 / 审批 diff / 工作流回放',
   review: '基线 vs 实际 / 复盘发现 / 规则建议',

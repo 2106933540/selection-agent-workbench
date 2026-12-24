@@ -15,11 +15,27 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator
 
+from app.audit import record_audit
 from app.auth import get_current_user
 from app.config import settings
 from app.platform_db import AssistantTask, session_scope
 
 router = APIRouter(prefix="/api/assistant", tags=["assistant"])
+
+TASK_STATUSES = {
+    "routed", "needs_input", "waiting_confirmation", "waiting_approval",
+    "waiting_handoff", "completed", "failed", "cancelled",
+}
+TASK_TRANSITIONS = {
+    "routed": {"needs_input", "waiting_confirmation", "waiting_approval", "waiting_handoff", "failed", "cancelled"},
+    "needs_input": {"routed", "waiting_confirmation", "waiting_approval", "waiting_handoff", "failed", "cancelled"},
+    "waiting_confirmation": {"waiting_approval", "failed", "cancelled"},
+    "waiting_approval": {"waiting_handoff", "failed", "cancelled"},
+    "waiting_handoff": {"completed", "failed", "cancelled"},
+    "completed": set(),
+    "failed": set(),
+    "cancelled": set(),
+}
 
 SKILLS: tuple[dict[str, Any], ...] = (
     {
@@ -246,6 +262,14 @@ def _plan_payload(text: str, requested: str | None, user: dict[str, Any]) -> dic
 
 def _task_payload(task: AssistantTask) -> dict[str, Any]:
     skill = SKILLS_BY_ID.get(task.skill_id, {})
+    try:
+        plan = json.loads(task.plan_json or "{}")
+    except (TypeError, json.JSONDecodeError):
+        plan = {}
+    try:
+        result = json.loads(task.result_json or "{}")
+    except (TypeError, json.JSONDecodeError):
+        result = {}
     return {
         "id": task.id,
         "title": task.title,
@@ -256,6 +280,9 @@ def _task_payload(task: AssistantTask) -> dict[str, Any]:
         "status": task.status,
         "message": task.message,
         "workflow_id": task.workflow_id,
+        "required_inputs": plan.get("required_inputs") or [],
+        "auto_run": bool(plan.get("auto_run")),
+        "result": result or None,
         "created_at": task.created_at.isoformat() if isinstance(task.created_at, datetime) else task.created_at,
         "updated_at": task.updated_at.isoformat() if isinstance(task.updated_at, datetime) else task.updated_at,
     }
@@ -288,22 +315,30 @@ def create_assistant_task(payload: AssistantTaskCreate, user: dict[str, Any] = D
     )
     with session_scope() as db:
         db.add(task)
-    return {"task": _task_payload(task), "plan": plan}
+    payload = _task_payload(task)
+    record_audit(
+        "assistant.task.create",
+        user=user,
+        resource_type="assistant_task",
+        resource_id=task.id,
+        detail={"skill_id": task.skill_id, "status": task.status, "route": task.route},
+    )
+    return {"task": payload, "plan": plan}
 
 
 @router.get("/tasks")
-def list_assistant_tasks(limit: int = 20, user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
+def list_assistant_tasks(limit: int = 20, status: str | None = None, q: str | None = None, user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
     org = str((user.get("scope") or {}).get("org") or "demo")
     user_id = str(user.get("id") or user.get("username") or "")
     limit = max(1, min(limit, 50))
     with session_scope() as db:
-        rows = (
-            db.query(AssistantTask)
-            .filter(AssistantTask.org_id == org, AssistantTask.user_id == user_id)
-            .order_by(AssistantTask.created_at.desc())
-            .limit(limit)
-            .all()
-        )
+        query = db.query(AssistantTask).filter(AssistantTask.org_id == org, AssistantTask.user_id == user_id)
+        if status:
+            query = query.filter(AssistantTask.status == status)
+        if q:
+            needle = f"%{q.strip()}%"
+            query = query.filter(AssistantTask.title.ilike(needle) | AssistantTask.goal.ilike(needle))
+        rows = query.order_by(AssistantTask.created_at.desc()).limit(limit).all()
         return {"tasks": [_task_payload(row) for row in rows]}
 
 
@@ -311,9 +346,9 @@ def list_assistant_tasks(limit: int = 20, user: dict[str, Any] = Depends(get_cur
 def update_assistant_task(task_id: str, payload: AssistantTaskUpdate, user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
     org = str((user.get("scope") or {}).get("org") or "demo")
     user_id = str(user.get("id") or user.get("username") or "")
-    allowed = {"routed", "needs_input", "waiting_approval", "completed", "failed", "cancelled"}
-    if payload.status is not None and payload.status not in allowed:
+    if payload.status is not None and payload.status not in TASK_STATUSES:
         raise HTTPException(status_code=422, detail="invalid assistant task status")
+    old_status = ""
     with session_scope() as db:
         task = (
             db.query(AssistantTask)
@@ -322,11 +357,22 @@ def update_assistant_task(task_id: str, payload: AssistantTaskUpdate, user: dict
         )
         if not task:
             raise HTTPException(status_code=404, detail="assistant task not found")
-        if payload.status is not None:
+        old_status = task.status
+        if payload.status is not None and payload.status != task.status:
+            if payload.status not in TASK_TRANSITIONS.get(task.status, set()):
+                raise HTTPException(status_code=409, detail=f"invalid task transition: {task.status} -> {payload.status}")
             task.status = payload.status
         if payload.workflow_id is not None:
             task.workflow_id = payload.workflow_id
         if payload.result is not None:
             task.result_json = json.dumps(payload.result, ensure_ascii=False)
         db.flush()
-        return {"task": _task_payload(task)}
+        result = _task_payload(task)
+    record_audit(
+        "assistant.task.update",
+        user=user,
+        resource_type="assistant_task",
+        resource_id=task_id,
+        detail={"from": old_status, "to": result["status"], "workflow_id": result.get("workflow_id")},
+    )
+    return {"task": result}
