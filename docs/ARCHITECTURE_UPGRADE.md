@@ -262,8 +262,8 @@ OTEL_EXPORTER_OTLP_ENDPOINT=
 ## 验证
 
 ```text
-backend pytest：223 passed
-browser Playwright：27 passed
+backend pytest：224 passed
+browser Playwright：28 passed
 frontend tsc -b：通过
 frontend vite build：通过
 Alembic upgrade head：通过

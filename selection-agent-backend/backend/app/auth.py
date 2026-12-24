@@ -85,6 +85,7 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
         "pack:manage",
         "data:manage",
         "user:manage",
+        "audit:delete",
     }),
 }
 ROLE_CORE_PERMISSIONS: dict[str, frozenset[str]] = {

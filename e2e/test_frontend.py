@@ -751,3 +751,33 @@ def test_boss_navigation_is_oversight_only_and_has_policy_editing(page: Page) ->
     expect(page.get_by_role("button", name=re.compile("AI 助理"))).to_have_count(0)
     expect(page.get_by_role("button", name=re.compile("上线复盘"))).to_have_count(0)
     expect(page.get_by_role("button", name=re.compile("数据接入"))).to_have_count(0)
+
+def test_admin_batch_deletes_selected_audit_logs_after_confirmation(page: Page) -> None:
+    rows = [
+        {"id": f"audit_{index}", "org_id": "demo", "user_id": "u_operator", "actor_name": "运营-小张", "action": "selection.confirm", "resource_type": "workflow", "resource_id": f"wf_{index}", "detail": {"n": index}, "request_id": f"req_{index}", "created_at": "2026-12-24T20:00:00+00:00"}
+        for index in range(3)
+    ]
+    deleted_bodies = []
+    def audit_list(route):
+        route.fulfill(status=200, content_type="application/json", body=json.dumps({"items": rows, "total": len(rows), "org_id": "demo"}, ensure_ascii=False))
+    def audit_delete(route):
+        body = json.loads(route.request.post_data or "{}")
+        deleted_bodies.append(body)
+        ids = set(body["ids"])
+        rows[:] = [item for item in rows if item["id"] not in ids]
+        route.fulfill(status=200, content_type="application/json", body=json.dumps({"deleted": len(ids), "skipped": 0, "requested": len(ids)}))
+    page.route("**/api/audit/logs?*", audit_list)
+    page.route("**/api/audit/logs/batch-delete", audit_delete)
+    sign_in(page, "管理员")
+    page.get_by_role("button", name=re.compile("审计日志")).click()
+    expect(page.get_by_text("最近动作", exact=True)).to_be_visible(timeout=20_000)
+    expect(page.locator(".ant-table-tbody tr.ant-table-row")).to_have_count(3)
+    checks = page.locator(".ant-table-tbody .ant-table-selection-column input[type=checkbox]")
+    checks.nth(0).check(); checks.nth(1).check()
+    expect(page.get_by_role("button", name="批量删除所选（2）", exact=True)).to_be_enabled()
+    page.get_by_role("button", name="批量删除所选（2）", exact=True).click()
+    expect(page.locator(".ant-popconfirm-title")).to_contain_text("删除选中的 2 条审计日志")
+    page.get_by_role("button", name="批量删除", exact=True).click()
+    expect(page.get_by_text("已删除 2 条审计日志", exact=False)).to_be_visible(timeout=20_000)
+    expect(page.locator(".ant-table-tbody tr.ant-table-row")).to_have_count(1)
+    assert deleted_bodies and set(deleted_bodies[-1]["ids"]) == {"audit_0", "audit_1"}

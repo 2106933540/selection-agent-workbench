@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Button, Card, Input, Select, Table, Tag, message } from 'antd'
-import { fetchAuditLogs, type AuditLog } from './auditApi'
+import { Button, Card, Input, Popconfirm, Select, Table, Tag, message } from 'antd'
+import { deleteAuditLogs, fetchAuditLogs, type AuditLog } from './auditApi'
+import type { AuthUser } from './authApi'
 
 const ACTION_LABELS: Record<string, string> = {
   'auth.login': '登录',
@@ -19,6 +20,7 @@ const ACTION_LABELS: Record<string, string> = {
   'workflow.takeover': '人工接管',
   'management.command': '管理指令',
   'sla.escalation': 'SLA 升级',
+  'audit.logs.batch_delete': '批量删除审计日志',
 }
 
 function labelAction(action: string) {
@@ -31,18 +33,22 @@ function formatTime(value: string) {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString('zh-CN', { hour12: false })
 }
 
-export default function AuditPage() {
+export default function AuditPage({ user }: { user: AuthUser }) {
   const [logs, setLogs] = useState<AuditLog[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [action, setAction] = useState('')
   const [resourceId, setResourceId] = useState('')
+  const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const [deleting, setDeleting] = useState(false)
+  const canDelete = user.permissions.includes('audit:delete')
 
   const load = async (nextAction = action, nextResourceId = resourceId) => {
     setLoading(true)
     setError('')
     try {
       setLogs(await fetchAuditLogs({ action: nextAction, resource_id: nextResourceId, limit: 200 }))
+      setSelectedIds([])
     } catch (err) {
       setError((err as Error).message)
       message.error((err as Error).message)
@@ -52,6 +58,17 @@ export default function AuditPage() {
   }
 
   useEffect(() => { void load('', '') }, [])
+  const deleteSelected = async () => {
+    if (!canDelete || !selectedIds.length || deleting) return
+    setDeleting(true)
+    try {
+      const result = await deleteAuditLogs(selectedIds)
+      message.success(`已删除 ${result.deleted} 条审计日志${result.skipped ? `，${result.skipped} 条不存在或不属于当前组织` : ''}`)
+      setSelectedIds([])
+      await load(action, resourceId)
+    } catch (err) { message.error((err as Error).message) }
+    finally { setDeleting(false) }
+  }
 
   return <div className="wb-page-stack">
     <Card
@@ -94,6 +111,7 @@ export default function AuditPage() {
         pagination={{ pageSize: 20, showSizeChanger: false }}
         scroll={{ x: 860 }}
         locale={{ emptyText: '当前筛选下没有审计记录' }}
+        rowSelection={canDelete ? { selectedRowKeys: selectedIds, onChange: keys => setSelectedIds(keys.map(String)) } : undefined}
         expandable={{
           expandedRowRender: record => <pre className="wb-audit-detail">{JSON.stringify(record.detail, null, 2)}</pre>,
           rowExpandable: record => Object.keys(record.detail || {}).length > 0,
@@ -106,6 +124,7 @@ export default function AuditPage() {
           { title: 'Request ID', dataIndex: 'request_id', width: 180, render: (value: string) => <code className="wb-audit-request">{value || '—'}</code> },
         ]}
       />
+      {canDelete && <div className="wb-audit-delete"><Popconfirm title={`删除选中的 ${selectedIds.length} 条审计日志？`} description="删除后不可恢复；本次删除动作会留下一条新的审计记录。" okText="批量删除" cancelText="取消" okButtonProps={{ danger: true }} disabled={!selectedIds.length || deleting} onConfirm={() => void deleteSelected()}><Button danger disabled={!selectedIds.length} loading={deleting}>批量删除所选（{selectedIds.length}）</Button></Popconfirm><span className="wb-note">仅管理员可删除；只影响当前组织，删除动作本身写入审计。</span></div>}
     </Card>
   </div>
 }

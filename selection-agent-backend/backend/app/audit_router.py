@@ -5,11 +5,16 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Depends
+from pydantic import BaseModel, Field
 
-from app.audit import query_audit
+from app.audit import delete_audit, query_audit, record_audit
 from app.auth import require_permission
 
 router = APIRouter(prefix="/api/audit", tags=["audit"])
+
+
+class AuditDeleteRequest(BaseModel):
+    ids: list[str] = Field(min_length=1, max_length=500)
 
 
 @router.get("/logs")
@@ -29,3 +34,18 @@ def logs(
         limit=limit,
     )
     return {"items": items, "total": len(items), "org_id": org_id}
+
+
+@router.post("/logs/batch-delete")
+def delete_logs(payload: AuditDeleteRequest, user: dict = Depends(require_permission("audit:delete"))) -> dict[str, Any]:
+    org_id = str((user.get("scope") or {}).get("org") or "demo")
+    requested = list(dict.fromkeys(item for item in payload.ids if item))
+    deleted = delete_audit(org_id, requested)
+    record_audit(
+        "audit.logs.batch_delete",
+        user=user,
+        resource_type="audit_log",
+        resource_id="bulk",
+        detail={"requested": len(requested), "deleted": deleted},
+    )
+    return {"deleted": deleted, "skipped": len(requested) - deleted, "requested": len(requested)}

@@ -23,3 +23,10 @@ export async function fetchAuditLogs(filters: { action?: string; resource_type?:
   if (!response.ok) throw new Error(String(payload.detail || `审计日志加载失败（HTTP ${response.status}）`))
   return Array.isArray(payload.items) ? payload.items as AuditLog[] : []
 }
+
+export async function deleteAuditLogs(ids: string[]): Promise<{ deleted: number; skipped: number }> {
+  const response = await fetch('/api/audit/logs/batch-delete', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids }) })
+  const payload = await response.json().catch(() => ({}))
+  if (!response.ok) throw new Error(String(payload.detail || `删除审计日志失败（HTTP ${response.status}）`))
+  return payload
+}

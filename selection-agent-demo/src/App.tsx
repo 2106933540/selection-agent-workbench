@@ -2201,7 +2201,7 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
           : page === 'market' ? renderMarket()
             : page === 'approvals' ? renderApprovals()
               : page === 'review' ? renderReview()
-                : page === 'audit' ? <Suspense fallback={<div className="wb-page-stack"><Card className="ops-panel" size="small"><Skeleton active paragraph={{ rows: 8 }} /></Card></div>}><AuditPage /></Suspense>
+    : page === 'audit' ? <Suspense fallback={<div className="wb-page-stack"><Card className="ops-panel" size="small"><Skeleton active paragraph={{ rows: 8 }} /></Card></div>}><AuditPage user={user} /></Suspense>
                   : page === 'agents' ? <Suspense fallback={<div className="wb-page-stack"><Card className="ops-panel" size="small"><Skeleton active paragraph={{ rows: 6 }} /></Card></div>}><AgentHubPage onOpenPage={openPage} /></Suspense>
                     : page === 'competitor' ? <Suspense fallback={<div className="wb-page-stack"><Card className="ops-panel" size="small"><Skeleton active paragraph={{ rows: 6 }} /></Card></div>}><CompetitorPage user={user} onOpenWorkflow={id => void openWorkflowDetail(id)} /></Suspense>
                       : page === 'automation' ? <Suspense fallback={<div className="wb-page-stack"><Card className="ops-panel" size="small"><Skeleton active paragraph={{ rows: 6 }} /></Card></div>}><AutomationPage onOpenWorkflow={id => void openWorkflowDetail(id)} /></Suspense>

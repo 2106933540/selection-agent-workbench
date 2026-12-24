@@ -32,7 +32,7 @@ PERMISSION_LABELS = {
     "approval:read_all": "查看全部审批", "approval:decide": "批准/拒绝决策", "connector:read": "查看连接器",
     "connector:manage": "管理连接器", "audit:read": "查看审计日志", "config:manage": "管理系统配置",
     "pack:manage": "管理行业包", "data:manage": "管理数据集与版本", "user:manage": "管理角色权限",
-    "integration:publish": "执行已审批的上新发布", "integration:sync": "同步客服与竞品业务数据",
+    "integration:publish": "执行已审批的上新发布", "integration:sync": "同步客服与竞品业务数据", "audit:delete": "批量删除审计日志",
     "policy:manage": "管理业务策略",
 }
 ROLE_NOTES = {
@@ -74,7 +74,7 @@ def _view(org: str) -> dict[str, Any]:
               for row in local_rows if settings.auth_mode == "local"]
     return {"users": users, "roles": roles, "permission_labels": PERMISSION_LABELS,
             "local_accounts_available": settings.auth_mode == "local",
-            "permission_groups": {"系统治理": ["user:manage", "data:manage", "config:manage", "pack:manage", "connector:manage", "connector:read", "audit:read"],
+            "permission_groups": {"系统治理": ["user:manage", "data:manage", "config:manage", "pack:manage", "connector:manage", "connector:read", "audit:read", "audit:delete"],
                                   "业务决策": ["approval:read_all", "approval:decide", "policy:manage", "management:read_all", "report:read_all", "report:export", "workflow:read_all", "task:read_all", "task:remind", "task:urge", "task:escalate", "task:reassign", "task:prioritize", "task:request_update", "task:return_for_rework"],
                                   "内容执行": ["selection:run", "selection:confirm", "selection:read", "listing:read", "listing:prepare", "listing:submit", "integration:publish", "integration:sync", "market:run", "review:run", "workspace:read", "workspace:write", "task:read", "task:write", "workflow:control", "report:read"]}}
 

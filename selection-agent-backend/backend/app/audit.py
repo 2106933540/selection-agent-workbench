@@ -87,3 +87,15 @@ def query_audit(
                 "created_at": row.created_at.isoformat() if row.created_at else "",
             })
         return result
+
+
+def delete_audit(org_id: str, ids: list[str]) -> int:
+    """Hard-delete selected audit rows only within the caller's organization."""
+    from sqlalchemy import delete
+
+    clean_ids = list(dict.fromkeys(item for item in ids if item))[:500]
+    if not clean_ids:
+        return 0
+    with session_scope() as db:
+        result = db.execute(delete(AuditLog).where(AuditLog.org_id == org_id, AuditLog.id.in_(clean_ids)))
+        return int(result.rowcount or 0)

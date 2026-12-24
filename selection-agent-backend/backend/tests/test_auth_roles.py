@@ -235,3 +235,22 @@ def test_admin_local_account_lifecycle_and_immediate_session_effect(monkeypatch)
     assert restarted.status_code == 200
     assert member.post("/api/auth/login", json={"username": username, "password": "temporary-pass-123"}).status_code == 200
     admin.patch(f"/api/access-control/users/{new_id}", json={"enabled": False})
+
+def test_only_admin_can_batch_delete_audit_logs_with_org_scope_and_tombstone(monkeypatch):
+    from app import audit
+
+    monkeypatch.setattr(settings, "auth_disabled", False)
+    ids = [audit.record_audit("test.audit_delete", org_id="demo", detail={"n": index}) for index in range(3)]
+    other_id = audit.record_audit("test.audit_delete", org_id="other-org", detail={"n": 99})
+    manager = _client("manager")
+    assert "audit:delete" not in manager.get("/api/auth/me").json()["user"]["permissions"]
+    assert manager.post("/api/audit/logs/batch-delete", json={"ids": ids}).status_code == 403
+    admin = _client("admin")
+    response = admin.post("/api/audit/logs/batch-delete", json={"ids": [ids[0], ids[1], other_id]})
+    assert response.status_code == 200
+    assert response.json()["deleted"] == 2 and response.json()["skipped"] == 1
+    remaining = audit.query_audit(org_id="demo", action="test.audit_delete", limit=20)
+    assert [item["id"] for item in remaining] == [ids[2]]
+    assert audit.query_audit(org_id="other-org", action="test.audit_delete", limit=20)
+    tombstone = audit.query_audit(org_id="demo", action="audit.logs.batch_delete", limit=20)
+    assert tombstone and tombstone[0]["detail"]["deleted"] == 2

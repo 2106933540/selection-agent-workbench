@@ -1153,3 +1153,5 @@ body {
 
 .wb-skip-link { position: fixed; top: -100px; left: 12px; z-index: 2000; padding: 8px 12px; border-radius: 8px; background: var(--accent); color: #fff; font-size: 12px; text-decoration: none; }
 .wb-skip-link:focus { top: 12px; }
+
+.wb-audit-delete { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
