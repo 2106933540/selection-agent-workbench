@@ -6,10 +6,9 @@ import { fetchIntegrationStatus, publishWorkflow, syncCompetitorSnapshots, syncC
 import { runMarketComparison, type MarketComparisonResult } from './marketApi'
 import { fetchIndustryPacks, type IndustryPack } from './industryApi'
 import type { AuthUser } from './authApi'
-import ThemeSwatches from './ThemeSwatches'
 import AppIcon from './icons'
 import AssistantHome from './AssistantHome'
-import type { AssistantPlan } from './assistantApi'
+import { updateAssistantTask, type AssistantPlan } from './assistantApi'
 import SelectionResultPanel, { type SelectionResult } from './features/selection/SelectionResultPanel'
 import { numText, pctText, riskColor, usageText } from './features/selection/format'
 import VoicePanel, { type Feedback, type VoiceResult } from './features/voice/VoicePanel'
@@ -123,6 +122,7 @@ function isDefaultThreadTitle(title: string): boolean {
 
 export default function App({ user, onLogout }: { user: AuthUser; onLogout: () => Promise<void> }) {
   const [page, setPage] = useState<Page>('assistant')
+  const [activeAssistantTaskId, setActiveAssistantTaskId] = useState<string | null>(null)
   const [tab, setTab] = useState<Tab>('chat')
   const [llmMode, setLlmMode] = useState<string | null>(null)
   const [selectionResult, setSelectionResult] = useState<SelectionResult | null>(() => readJson(SELECTION_RESULT_KEY, null))
@@ -2014,14 +2014,24 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
     return renderOperatorHome()
   }
 
-  const launchAssistantPlan = (plan: AssistantPlan, assistantGoal: string) => {
+  useEffect(() => {
+    if (!activeAssistantTaskId || selectionLoading || !selectionResult) return
+    const taskId = activeAssistantTaskId
+    setActiveAssistantTaskId(null)
+    void updateAssistantTask(taskId, { status: 'waiting_approval', workflowId: selectionResult.sessionId }).catch(() => undefined)
+  }, [activeAssistantTaskId, selectionLoading, selectionResult])
+
+  const launchAssistantPlan = (plan: AssistantPlan, assistantGoal: string, assistantTaskId?: string) => {
     if (!plan.available) { message.warning(plan.message); return }
     message.info(plan.message)
     if (plan.route === 'selection') {
       setPage('selection')
       setTab('chat')
       setOpsQuestion(assistantGoal)
-      if (plan.autoRun) void runSelectionPipeline({ message: assistantGoal })
+      if (plan.autoRun) {
+        setActiveAssistantTaskId(assistantTaskId ?? null)
+        void runSelectionPipeline({ message: assistantGoal })
+      }
       return
     }
     if (plan.route === 'management') {
@@ -2060,6 +2070,10 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
       onUpload={onUpload}
       onProfessional={() => setPage('home')}
       onOpenWorkflows={openAssistantWorkflows}
+      industryPacks={industryPacks}
+      packId={packId}
+      onSwitchPack={switchPack}
+      onLogout={onLogout}
     />
   }
 
@@ -2093,7 +2107,7 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
   return <div className="ops-shell">
     <div className="ops-ai-layout wb-layout">
       <aside id="wb-sidebar" className={`ops-ai-sidebar wb-sidebar ${sidebarOpen ? 'open' : ''}`}>
-        <div className="wb-brand"><span className="ops-mark">O</span><div><b>运营 Agent</b><small>多行业商品运营工作台</small></div></div>
+        <div className="wb-brand"><span className="ops-mark"><AppIcon name="assistant" size={19} /></span><div><b>运营 Agent</b><small>多行业商品运营 AI 助手</small></div></div>
         <div className="wb-pack-switch"><span>行业包</span><Select size="small" value={industryPacks.some(pack => pack.id === packId) ? packId : undefined} options={industryPacks.map(pack => ({ value: pack.id, label: `${pack.short_name || pack.name} · ${pack.name}` }))} onChange={value => switchPack(value)} aria-label="行业包" /></div>
         <div className="wb-nav">
           {roleNavigation[user.role].primary.map(module => <button type="button" key={module.id} className={`wb-nav-item ${page === module.id ? 'active' : ''}`} onClick={() => openPage(module.id)}>
@@ -2126,7 +2140,7 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
             <button className="ops-history-delete" title="删除历史对话" aria-label={`删除${thread.title}`} onClick={() => void deleteConversation(thread.id)}><AppIcon name="close" size={15} /></button>
           </div>) : <div className="wb-history-empty">暂无历史任务</div>}
         </div>
-        <div className="wb-theme-picker"><span>页面配色</span><ThemeSwatches /></div>
+
         <div className="wb-user-card"><div><b>{user.name}</b><small>{user.role_label}</small></div><Button size="small" onClick={() => void onLogout()}>退出</Button></div>
       </aside>
       {sidebarOpen && <button type="button" className="wb-sidebar-overlay" aria-label="关闭导航菜单" onClick={() => setSidebarOpen(false)} />}

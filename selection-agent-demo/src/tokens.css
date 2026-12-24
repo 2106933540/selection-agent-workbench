@@ -1,126 +1,122 @@
 /**
  * 设计变量（唯一来源）。
- * 视觉方向：沿用项目既有 tokens.css 的品牌蓝色相（主识别色已提亮为 #4F82FF），
- * 统一为“深蓝技术工作台”：最暗的深墨蓝侧栏 + 稍亮的深蓝工作区 + 深蓝主行动。
- * 品牌蓝保留为 Logo/焦点/小面积识别色，工作区主行动使用更明亮的 --brand-muted。
- * 组件只引用变量或本文件定义的语义值。
+ * 视觉方向：全站统一为浅色 AI 助理风格。品牌蓝作为识别色与主行动色，
+ * 页面使用雾白/浅蓝背景、白色浮层和低对比蓝灰边框。
  */
 
 :root {
   /* ---------- 品牌色 ---------- */
-  --on-primary: #061a33;
+  --on-primary: #ffffff;
   --brand: #4f82ff;
-  --brand-50: #1b3452;
-  --brand-100: #223f67;
-  --brand-200: #31588f;
+  --brand-50: #edf4ff;
+  --brand-100: #e3eeff;
+  --brand-200: #c8dcff;
   --brand-500: #6fa1ff;
-  --brand-600: #7aa7ff;
-  --brand-700: #5b8cff;
-  --brand-muted: #5b8cff;
-  --brand-muted-600: #4f82f5;
-  --brand-muted-700: #3f6fe0;
-  --brand-ink: #a9c6ff;
-  --brand-ink-strong: #d3e3ff;
+  --brand-600: #2f5fc4;
+  --brand-700: #2a54b0;
+  --brand-muted: #4f82ff;
+  --brand-muted-600: #3f6fe0;
+  --brand-muted-700: #2f55b8;
+  --brand-ink: #2f5fc4;
+  --brand-ink-strong: #234a9e;
   --brand-800: #1b3f8f;
 
   /* ---------- 辅助色 ---------- */
-  --accent-cyan: #7fb7cf;
-  --accent-cyan-50: #183043;
-  --accent-violet: #a3a7f0;
-  --accent-amber: #dbb47c;
-  --accent-amber-50: #342b1e;
+  --accent-cyan: #2f8fb5;
+  --accent-cyan-50: #e8f6fb;
+  --accent-violet: #7c7fdc;
+  --accent-amber: #b7791f;
+  --accent-amber-50: #fbf2e4;
 
   /* ---------- 语义色 ---------- */
-  --success: #5ed3a0;
-  --success-600: #49bf8b;
-  --warning: #f2b85b;
-  --error: #ff8f8f;
-  --info: #7fc0f0;
+  --success: #2f9e6f;
+  --success-600: #248a5c;
+  --warning: #b7791f;
+  --error: #c25555;
+  --info: #3b7fb8;
 
-  --success-bg: rgba(94, 211, 160, 0.16);
-  --warning-bg: rgba(242, 184, 91, 0.16);
-  --error-bg: rgba(255, 143, 143, 0.16);
-  --info-bg: rgba(127, 192, 240, 0.16);
+  --success-bg: #e8f8f1;
+  --warning-bg: #fbf2e2;
+  --error-bg: #fdeeee;
+  --info-bg: #eaf4fc;
 
   /* ---------- 中性色阶（至少 5 级） ---------- */
   --white: #ffffff;
   --gray-0: #ffffff;
-  --gray-25: #fbfcfd;
-  --gray-50: #f5f7fa;
-  --gray-100: #eef1f5;
-  --gray-200: #e3e8ee;
-  --gray-300: #cfd6de;
-  --gray-400: #9aa4b2;
-  --gray-500: #6b7785;
-  --gray-600: #4e5a67;
-  --gray-700: #35414d;
-  --gray-800: #222b35;
-  --gray-900: #151a21;
-  --gray-950: #0b0f14;
+  --gray-25: #fbfdff;
+  --gray-50: #f5f8fd;
+  --gray-100: #eef3fa;
+  --gray-200: #e3eaf4;
+  --gray-300: #cfd9e6;
+  --gray-400: #9aa9bd;
+  --gray-500: #6b7c92;
+  --gray-600: #4e5f75;
+  --gray-700: #37485c;
+  --gray-800: #233245;
+  --gray-900: #162334;
+  --gray-950: #0d1724;
 
-  --text-primary: #edf4fd;
-  --text-secondary: #c0d1e2;
-  --text-tertiary: #9bb0c6;
-  --text-inverse: #061a33;
-  --border: rgba(175, 205, 245, 0.24);
-  --border-strong: rgba(175, 205, 245, 0.36);
-  --border-subtle: rgba(175, 205, 245, 0.16);
-  --surface: #1b3852;
-  --surface-subtle: #173149;
-  --surface-muted: #102436;
-  --page-bg: #132b40;
+  --text-primary: #1c3049;
+  --text-secondary: #5c7088;
+  --text-tertiary: #8a9bb1;
+  --text-muted: #8a9bb1;
+  --text-inverse: #ffffff;
+  --border: rgba(112, 143, 194, 0.22);
+  --border-strong: rgba(112, 143, 194, 0.34);
+  --border-subtle: rgba(112, 143, 194, 0.13);
+  --surface: #ffffff;
+  --surface-subtle: #f7faff;
+  --surface-muted: #eef5ff;
+  --page-bg: #f4f8ff;
 
-  /* ---------- 可切换页面主题（默认品牌蓝） ---------- */
-  --ops-glow-a: rgba(91, 140, 255, 0.16);
-  --ops-glow-b: rgba(91, 140, 255, 0.07);
-  --sidebar-glow-a: rgba(91, 140, 255, 0.15);
-  --sidebar-glow-b: rgba(113, 166, 194, 0.06);
-  --sidebar-from: #081522;
-  --sidebar-mid: #0d1d2e;
-  --sidebar-to: #07111b;
-  --topbar-bg: rgba(23, 49, 73, 0.94);
-  --tabs-bg: rgba(19, 43, 64, 0.82);
-  --chip-pack-bg: rgba(91, 140, 255, 0.22);
-  --chip-pack-border: rgba(123, 166, 255, 0.34);
-  --status-bg: #10263a;
-  --chat-bg: #1b3a54;
-  --chat-head-from: rgba(27, 56, 82, 0.93);
-  --chat-head-to: rgba(23, 49, 73, 0.52);
-  --chat-history-from: #173149;
-  --chat-history-to: #132b40;
-  --chat-message: #25465f;
-  --chat-user: #2c526e;
-  --composer-bg: #17354d;
-  --input-bg: #0f2436;
-  --example-bg: #1b3b55;
-  --hero-from: #173149;
-  --hero-mid: #1d3e59;
-  --hero-to: #295878;
-  --hero-glow-a: rgba(91, 140, 255, 0.28);
-  --hero-glow-b: rgba(101, 160, 190, 0.12);
-  --home-from: #173149;
-  --home-mid: #1e405c;
-  --home-to: #2b5d80;
-  --home-glow-a: rgba(91, 140, 255, 0.30);
-  --home-glow-b: rgba(101, 160, 190, 0.14);
-  --metric-from: #1c3b55;
-  --metric-to: #17324a;
-  --workspace-latest: #1e425e;
-  --detail-bg: #1a3750;
-  --auth-card-bg: rgba(27, 56, 82, 0.97);
-  --auth-glow-a: rgba(91, 140, 255, 0.24);
-  --auth-glow-b: rgba(91, 140, 255, 0.12);
+  /* ---------- 页面主题（单浅色） ---------- */
+  --ops-glow-a: rgba(91, 140, 255, 0.10);
+  --ops-glow-b: rgba(91, 140, 255, 0.05);
+  --sidebar-glow-a: rgba(91, 140, 255, 0.10);
+  --sidebar-glow-b: rgba(101, 160, 190, 0.05);
+  --sidebar-from: #f9fcff;
+  --sidebar-mid: #f4f9ff;
+  --sidebar-to: #eef6ff;
+  --topbar-bg: rgba(255, 255, 255, 0.90);
+  --tabs-bg: rgba(247, 251, 255, 0.90);
+  --chip-pack-bg: rgba(79, 130, 255, 0.12);
+  --chip-pack-border: rgba(79, 130, 255, 0.24);
+  --status-bg: #f2f8ff;
+  --chat-bg: #ffffff;
+  --chat-head-from: rgba(255, 255, 255, 0.98);
+  --chat-head-to: rgba(246, 251, 255, 0.96);
+  --chat-history-from: #f8fbff;
+  --chat-history-to: #f2f8ff;
+  --chat-message: #f1f6ff;
+  --chat-user: #e3efff;
+  --composer-bg: #f7fbff;
+  --input-bg: #ffffff;
+  --example-bg: #f4f9ff;
+  --hero-from: #edf6ff;
+  --hero-mid: #e3f0ff;
+  --hero-to: #d8e9ff;
+  --hero-glow-a: rgba(91, 140, 255, 0.22);
+  --hero-glow-b: rgba(101, 160, 190, 0.14);
+  --home-from: #eef7ff;
+  --home-mid: #e5f1ff;
+  --home-to: #d9eaff;
+  --home-glow-a: rgba(91, 140, 255, 0.24);
+  --home-glow-b: rgba(101, 160, 190, 0.16);
+  --metric-from: #f5faff;
+  --metric-to: #eef6ff;
+  --workspace-latest: #e8f2ff;
+  --detail-bg: #f4f9ff;
 
   /* ---------- 侧栏与顶栏 ---------- */
-  --sidebar-bg: #0b1928;
-  --sidebar-surface: #102335;
-  --sidebar-surface-hover: #182e44;
-  --sidebar-text: #dbe6f2;
-  --sidebar-muted: #a0b3c5;
-  --sidebar-faint: #93a8bd;
-  --sidebar-border: rgba(200, 220, 250, 0.14);
-  --sidebar-active: rgba(91, 140, 255, 0.22);
-  --sidebar-active-border: rgba(123, 166, 255, 0.40);
+  --sidebar-bg: #f9fcff;
+  --sidebar-surface: #ffffff;
+  --sidebar-surface-hover: #eef5ff;
+  --sidebar-text: #334a67;
+  --sidebar-muted: #7b8ea7;
+  --sidebar-faint: #93a5ba;
+  --sidebar-border: rgba(111, 143, 195, 0.16);
+  --sidebar-active: rgba(79, 130, 255, 0.12);
+  --sidebar-active-border: rgba(79, 130, 255, 0.22);
   --topbar-height: 76px;
 
   /* ---------- 字体 ---------- */
@@ -169,13 +165,13 @@
   --r-full: 999px;
 
   /* ---------- 阴影（卡片 / 浮层 / 模态框） ---------- */
-  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.2), 0 8px 24px rgba(0, 0, 0, 0.26);
-  --shadow-2: 0 16px 40px rgba(0, 0, 0, 0.35);
-  --shadow-3: 0 28px 80px rgba(0, 0, 0, 0.45);
+  --shadow-1: 0 1px 2px rgba(30, 61, 110, 0.04), 0 8px 24px rgba(30, 61, 110, 0.08);
+  --shadow-2: 0 16px 40px rgba(30, 61, 110, 0.12);
+  --shadow-3: 0 28px 80px rgba(30, 61, 110, 0.18);
   --shadow-card: var(--shadow-1);
   --shadow-popover: var(--shadow-2);
   --shadow-modal: var(--shadow-3);
-  --shadow-sidebar: 18px 0 50px rgba(0, 0, 0, 0.28);
+  --shadow-sidebar: 18px 0 50px rgba(30, 61, 110, 0.08);
 
   /* ---------- 动效 ---------- */
   --dur-fast: 160ms;
@@ -191,12 +187,12 @@
     box-shadow var(--dur-base) var(--ease);
 
   /* ---------- 焦点可见性 ---------- */
-  --focus-ring: 0 0 0 3px rgba(91, 140, 255, 0.48);
+  --focus-ring: 0 0 0 3px rgba(79, 130, 255, 0.30);
 
   /* ---------- 布局 ---------- */
   --reading-width: 760px;
   --content-width: 1180px;
   --sidebar-width: 276px;
-  --code-bg: #0d1d2e;
-  --code-fg: #dbe7f3;
+  --code-bg: #f1f6ff;
+  --code-fg: #2f425a;
 }

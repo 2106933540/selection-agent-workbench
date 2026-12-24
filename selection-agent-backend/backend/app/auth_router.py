@@ -65,6 +65,7 @@ def demo_accounts() -> dict:
                 "name": item["name"],
                 "role": item["role"],
                 "role_label": auth.ROLE_LABELS.get(item["role"], item["role"]),
+                "permissions": sorted(auth.ROLE_PERMISSIONS.get(item["role"], frozenset())),
                 "org": item.get("org", "demo"),
             }
             for item in auth.team_accounts()

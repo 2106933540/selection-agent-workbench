@@ -102,3 +102,12 @@ def test_assistant_task_update_rejects_invalid_status():
     created = client.post("/api/assistant/tasks", json={"message": "看看有哪些待审批"}).json()["task"]
     response = client.patch(f"/api/assistant/tasks/{created['id']}", json={"status": "not-a-status"})
     assert response.status_code == 422
+
+
+def test_demo_accounts_expose_permission_sets():
+    response = client.get("/api/auth/demo-accounts")
+    assert response.status_code == 200
+    accounts = response.json()["accounts"]
+    if accounts:
+        assert "permissions" in accounts[0]
+        assert "role" in accounts[0]

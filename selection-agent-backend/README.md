@@ -36,7 +36,7 @@
 | 角色登录与权限 | 同一后端、HttpOnly Cookie 会话、角色/动作权限；运营/上新/主决策/管理员四类工作台；默认演示账号仅用于本地 |
 | 选品到上新交接 | 主决策审批选品后自动生成 handoff 任务；上新岗接手并生成上新工作流；运营不执行上架 |
 | 主决策管理 | 全局工作流/报告/审批查看、催办提醒、任务优先级、只读管理 Agent 对话 |
-| 测试与评测 | 190 个 pytest（含角色登录、权限、交接、催办、审批、市场、用量、真实 tool-calling、会话记忆、平台库、队列/调度、审计、竞品监控、自动化任务、Agent 总览和 SSE 等）+ 18 条选品评测 + 10 条 Copilot 评测 |
+| 测试与评测 | 191 个 pytest（含角色登录、权限、交接、催办、审批、市场、用量、真实 tool-calling、会话记忆、平台库、队列/调度、审计、竞品监控、自动化任务、Agent 总览和 SSE 等）+ 18 条选品评测 + 10 条 Copilot 评测 |
 
 ---
 
@@ -121,7 +121,7 @@ DB_ROW_LIMIT=5000
 
 ```bash
 cd backend
-python -m pytest tests -q          # 190 个单元/集成测试（固定 mock 模式，不调真实 API）
+python -m pytest tests -q          # 191 个单元/集成测试（固定 mock 模式，不调真实 API）
 python -m tests.eval.run_eval      # 18 条迷你评测集，输出 runs/eval/eval_report.json
 python -m app.scripts.export_handoff --run-json runs/<session>.json --out runs/handoff
 ```
@@ -386,7 +386,7 @@ demo/
 - **服务端会话记忆**：`copilot_memory` 按 user_id + org_id 持久化 thread 和消息；后续请求优先使用服务端历史，而不是只依赖浏览器 localStorage。`GET /api/ops/copilot/threads/{thread_id}` 可恢复对话。
 - 动作：`run_selection`、`recalc_selection`、`add_selection_todos`、`confirm_selection`、`open_result`、`open_workspace`、`run_listing`。动作由前端点击（明确的运行指令可自动触发）后复用现有 `/api/run`、工作区任务和选品确认链路；审批、发布仍由人工完成。
 - 前端按需加载：工作台 App、管理总览的 SLA / 审批 / 交接卡片、工作流表、图表和 Markdown 分别拆 chunk。
-- 相关测试：[test_ops_chat.py](../backend/tests/test_ops_chat.py)；浏览器回归见 [e2e/README.md](../e2e/README.md)。
+- 相关测试：[test_ops_chat.py](../backend/tests/test_ops_chat.py)；前端回归使用 TypeScript、生产构建和实机截图。
 
 ---
 

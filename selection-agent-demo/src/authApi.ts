@@ -22,6 +22,8 @@ export type DemoAccount = {
   name: string
   role: AuthUser['role']
   role_label: string
+  permissions?: string[]
+  org?: string
 }
 
 async function readJson(response: Response): Promise<any> {

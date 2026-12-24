@@ -233,3 +233,51 @@
 @media (max-width: 900px) {
   .asst-recent-grid { grid-template-columns: 1fr; }
 }
+
+/* In-assistant settings drawer, keeping account/theme controls inside the light assistant shell. */
+.asst-settings-layer { position: fixed; inset: 0; z-index: 40; }
+.asst-settings-backdrop { position: absolute; inset: 0; border: 0; background: rgba(26, 48, 82, 0.26); backdrop-filter: blur(3px); cursor: default; }
+.asst-settings-panel {
+  position: absolute; top: 0; right: 0; bottom: 0; width: min(410px, 100%);
+  overflow-y: auto; padding: 26px 24px 18px; border-left: 1px solid rgba(131, 163, 216, 0.22);
+  background: rgba(250, 253, 255, 0.97); box-shadow: -20px 0 60px rgba(26, 54, 104, .14);
+  backdrop-filter: blur(18px);
+}
+.asst-settings-head { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 20px; }
+.asst-settings-eyebrow { display: block; color: #9cabbf; font-size: 9px; letter-spacing: 0.8px; }
+.asst-settings-head h2 { margin: 5px 0 0; color: #203651; font-size: 21px; letter-spacing: -0.4px; }
+.asst-settings-section { padding: 16px 0; border-top: 1px solid rgba(134, 166, 216, 0.16); }
+.asst-settings-section h3 { margin: 0 0 10px; color: #7c8fa9; font-size: 10px; font-weight: 650; letter-spacing: 0.4px; }
+.asst-settings-profile { display: flex; align-items: center; gap: 10px; }
+.asst-settings-avatar { width: 38px; height: 38px; flex: none; display: grid; place-items: center; border-radius: 50%; color: #fff; background: linear-gradient(145deg, #84adff, #3f6fe8); font-size: 12px; font-weight: 700; }
+.asst-settings-profile b { display: block; color: #2e4563; font-size: 13px; font-weight: 650; }
+.asst-settings-profile small { display: block; margin-top: 2px; color: #95a4b7; font-size: 10px; }
+.asst-settings-role-chip { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; padding: 4px 8px; border-radius: 999px; color: #4d78c9; background: #edf4ff; font-size: 9px; }
+.asst-settings-note { margin: 9px 0 0; color: #8e9eb3; font-size: 10px; line-height: 1.7; }
+.asst-settings-mode { display: grid; gap: 8px; }
+.asst-settings-mode-card { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 11px; border: 1px solid rgba(137, 171, 224, 0.2); border-radius: 13px; background: rgba(255,255,255,.68); color: #6f819c; cursor: pointer; font: inherit; text-align: left; }
+.asst-settings-mode-card > span { width: 28px; height: 28px; flex: none; display: grid; place-items: center; border-radius: 8px; color: #4d7de2; background: #edf4ff; }
+.asst-settings-mode-card > div { min-width: 0; flex: 1; }
+.asst-settings-mode-card b { display: block; color: #3a516f; font-size: 11px; font-weight: 650; }
+.asst-settings-mode-card small { display: block; margin-top: 2px; color: #98a7ba; font-size: 9px; }
+.asst-settings-mode-card.active { border-color: rgba(79,130,255,.42); background: #f0f6ff; box-shadow: inset 0 0 0 1px rgba(79,130,255,.08); }
+.asst-settings-mode-card > svg:last-child { color: #9eafc3; }
+.asst-settings-select { display: flex; align-items: center; gap: 8px; padding: 0 11px; height: 40px; border: 1px solid rgba(131,163,216,.24); border-radius: 11px; background: rgba(255,255,255,.72); color: #7d90aa; }
+.asst-settings-select select { min-width: 0; flex: 1; border: 0; outline: 0; background: transparent; color: #3c5371; font: inherit; font-size: 11px; appearance: none; cursor: pointer; }
+.asst-settings-select > svg:last-child { transform: rotate(90deg); }
+.asst-settings-facts { display: grid; gap: 7px; }
+.asst-settings-facts > div { display: flex; align-items: center; justify-content: space-between; color: #8393a8; font-size: 10px; }
+.asst-settings-facts span { display: inline-flex; align-items: center; gap: 6px; }
+.asst-settings-facts b { color: #4a5f7d; font-size: 10px; font-weight: 600; }
+.asst-settings-status { width: 6px; height: 6px; border-radius: 50%; background: #39bd8a; }
+.asst-settings-status.off { background: #d17b7b; }
+.asst-settings-permissions { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; }
+.asst-settings-permissions span { padding: 4px 7px; border-radius: 999px; color: #6581b2; background: #f0f5fd; font-size: 9px; }
+.asst-settings-account .asst-settings-note { margin-bottom: 12px; }
+.asst-settings-logout { display: inline-flex; align-items: center; gap: 7px; padding: 8px 11px; border: 1px solid rgba(196, 112, 112, .24); border-radius: 10px; color: #b15e5e; background: #fdf2f2; cursor: pointer; font: inherit; font-size: 10px; }
+.asst-settings-logout:hover { background: #fbe7e7; }
+.asst-settings-foot { padding-top: 10px; border-top: 1px solid rgba(134, 166, 216, 0.16); color: #a4b1c2; font-size: 9px; }
+
+@media (max-width: 900px) {
+  .asst-settings-panel { width: min(390px, 92vw); padding: 22px 18px 16px; }
+}

@@ -3,6 +3,7 @@ import type { AuthUser } from './authApi'
 import type { IndustryPack } from './industryApi'
 import { roleNavigation, type Page } from './appConfig'
 import AppIcon from './icons'
+import AssistantSettings from './AssistantSettings'
 import { createAssistantTask, fetchAssistantSkills, fetchAssistantTasks, type AssistantPlan, type AssistantSkill, type AssistantTask } from './assistantApi'
 import './assistant.css'
 
@@ -14,15 +15,19 @@ type Props = {
   taskCount: number
   approvalCount: number
   onNavigate: (page: Page) => void
-  onLaunch: (plan: AssistantPlan, goal: string) => void
+  onLaunch: (plan: AssistantPlan, goal: string, taskId?: string) => void
   onUpload: (file: File) => void | Promise<void>
   onProfessional: () => void
   onOpenWorkflows: () => void
+  industryPacks: IndustryPack[]
+  packId: string
+  onSwitchPack: (packId: string) => void
+  onLogout: () => Promise<void> | void
 }
 
 const isManager = (role: string) => role === 'manager' || role === 'admin'
 
-export default function AssistantHome({ user, activePack, backendReady, llmMode, taskCount, approvalCount, onNavigate, onLaunch, onUpload, onProfessional, onOpenWorkflows }: Props) {
+export default function AssistantHome({ user, activePack, backendReady, llmMode, taskCount, approvalCount, onNavigate, onLaunch, onUpload, onProfessional, onOpenWorkflows, industryPacks, packId, onSwitchPack, onLogout }: Props) {
   const [skills, setSkills] = useState<AssistantSkill[]>([])
   const [tasks, setTasks] = useState<AssistantTask[]>([])
   const [skillsError, setSkillsError] = useState('')
@@ -35,6 +40,7 @@ export default function AssistantHome({ user, activePack, backendReady, llmMode,
   const [selectedSkill, setSelectedSkill] = useState<AssistantSkill | null>(null)
   const [uploadName, setUploadName] = useState('')
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const skillSearchRef = useRef<HTMLInputElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -136,7 +142,7 @@ export default function AssistantHome({ user, activePack, backendReady, llmMode,
         return
       }
       setTasks(current => [result.task, ...current].slice(0, 6))
-      onLaunch(plan, message)
+      onLaunch(plan, message, result.task.id)
     } catch (error) {
       setPlanError((error as Error).message || 'AI 助理暂时无法理解这个任务，请稍后重试。')
       setPlanning(false)
@@ -155,7 +161,7 @@ export default function AssistantHome({ user, activePack, backendReady, llmMode,
           <button type="button" className="asst-nav-item active" onClick={() => { setSidebarOpen(false); setSkillOpen(false); setPlanError('') }}><AppIcon name="workbench" size={17} /><span>首页</span></button>
           <button type="button" className="asst-nav-item" onClick={() => go('workspace')}><AppIcon name="tasks" size={17} /><span>任务</span>{taskCount > 0 && <small>{taskCount}</small>}</button>
           <button type="button" className="asst-nav-item" onClick={openSkills}><AppIcon name="assistant" size={17} /><span>技能</span></button>
-          <button type="button" className="asst-nav-item" onClick={goProfessional}><AppIcon name="management" size={17} /><span>专业工作台</span></button>
+          <button type="button" className="asst-nav-item" onClick={goProfessional}><AppIcon name="management" size={17} /><span>工作台</span></button>
         </div>
 
         <div className="asst-nav-label">运营工作台</div>
@@ -190,7 +196,7 @@ export default function AssistantHome({ user, activePack, backendReady, llmMode,
         <div className="asst-user">
           <div className="asst-user-avatar">{user.name.slice(0, 1)}</div>
           <div><div className="asst-user-name">{user.name}</div><div className="asst-user-role">{user.role_label} · {activePack?.name ?? '当前行业包'}</div></div>
-          <button type="button" className="asst-icon-button" aria-label="设置" onClick={() => go('more')}><AppIcon name="settings" size={16} /></button>
+          <button type="button" className="asst-icon-button" aria-label="设置" onClick={() => setSettingsOpen(true)}><AppIcon name="settings" size={16} /></button>
         </div>
       </div>
     </aside>
@@ -293,5 +299,17 @@ export default function AssistantHome({ user, activePack, backendReady, llmMode,
         </section>
       </main>
     </div>
+    {settingsOpen && <AssistantSettings
+      user={user}
+      activePack={activePack}
+      industryPacks={industryPacks}
+      packId={packId}
+      backendReady={backendReady}
+      modelLabel={modelLabel}
+      onSwitchPack={onSwitchPack}
+      onClose={() => setSettingsOpen(false)}
+      onProfessional={() => { setSettingsOpen(false); onProfessional() }}
+      onLogout={onLogout}
+    />}
   </div>
 }
