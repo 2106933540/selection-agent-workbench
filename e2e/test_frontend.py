@@ -698,7 +698,7 @@ def test_real_csv_upload_mapping_error_preview_import_and_case_provenance(page: 
         assert route.request.url.endswith("/api/data-imports/selection")
         route.fulfill(status=200, content_type="application/json", body=json.dumps({"task": selection_task, "plan": {"skill_id": "selection"}, "dataset": dataset}, ensure_ascii=False))
 
-    page.route("**/api/data-imports", data_list)
+    page.route(re.compile(r".*/api/data-imports(?:\?.*)?$"), data_list)
     page.route("**/api/data-imports/preview", lambda route: route.fulfill(status=200, content_type="application/json", body=json.dumps(preview, ensure_ascii=False)))
     page.route("**/api/data-imports/selection", start_selection)
     page.route("**/api/cases?scope=*", lambda route: route.fulfill(status=200, content_type="application/json", body=json.dumps({"cases": [summary], "summary": {"mine": 1, "overdue": 0, "open": 1, "completed": 0, "total": 1}, "role": "operator", "scope": "all"}, ensure_ascii=False)))

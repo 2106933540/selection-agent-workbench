@@ -157,6 +157,12 @@ jobs:
         run: python -m playwright install --with-deps chromium
       - name: Build frontend
         run: npm run build --prefix selection-agent-frontend
+      - name: Seed deterministic demo cases for browser notifications and queues
+        run: python -m app.case_seed
+        working-directory: selection-agent-backend/backend
+        env:
+          AUTH_MODE: local
+          AUTH_DEMO_ENABLED: "true"
       - name: Browser regression against production preview
         env:
           E2E_BASE_URL: http://127.0.0.1:4180
