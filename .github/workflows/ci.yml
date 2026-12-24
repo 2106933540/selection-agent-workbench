@@ -158,7 +158,9 @@ jobs:
       - name: Build frontend
         run: npm run build --prefix selection-agent-frontend
       - name: Seed deterministic demo cases for browser notifications and queues
-        run: python -m app.case_seed
+        run: |
+          python -m alembic upgrade head
+          python -m app.case_seed
         working-directory: selection-agent-backend/backend
         env:
           AUTH_MODE: local
