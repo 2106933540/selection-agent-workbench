@@ -3,7 +3,7 @@ import type { AuthUser } from './authApi'
 import type { IndustryPack } from './industryApi'
 import { roleNavigation, type Page } from './appConfig'
 import AppIcon from './icons'
-import { fetchAssistantSkills, planAssistantTask, type AssistantPlan, type AssistantSkill } from './assistantApi'
+import { createAssistantTask, fetchAssistantSkills, fetchAssistantTasks, type AssistantPlan, type AssistantSkill, type AssistantTask } from './assistantApi'
 import './assistant.css'
 
 type Props = {
@@ -24,6 +24,7 @@ const isManager = (role: string) => role === 'manager' || role === 'admin'
 
 export default function AssistantHome({ user, activePack, backendReady, llmMode, taskCount, approvalCount, onNavigate, onLaunch, onUpload, onProfessional, onOpenWorkflows }: Props) {
   const [skills, setSkills] = useState<AssistantSkill[]>([])
+  const [tasks, setTasks] = useState<AssistantTask[]>([])
   const [skillsError, setSkillsError] = useState('')
   const [model, setModel] = useState('')
   const [goal, setGoal] = useState('')
@@ -54,6 +55,12 @@ export default function AssistantHome({ user, activePack, backendReady, llmMode,
   }, [])
 
   useEffect(() => {
+    let mounted = true
+    fetchAssistantTasks(6).then(items => { if (mounted) setTasks(items) }).catch(() => { /* 任务历史暂不可用不影响任务入口 */ })
+    return () => { mounted = false }
+  }, [])
+
+  useEffect(() => {
     const area = textareaRef.current
     if (!area) return
     area.style.height = 'auto'
@@ -75,6 +82,8 @@ export default function AssistantHome({ user, activePack, backendReady, llmMode,
   }, [skillOpen])
 
   const modelLabel = model ? (/deepseek/i.test(model) ? 'DeepSeek' : model) : (llmMode ? (/deepseek/i.test(llmMode) ? 'DeepSeek' : llmMode) : '模型待检测')
+
+  const taskStatusLabel = (status: string) => ({ routed: '已分发', needs_input: '待补充', waiting_approval: '待审批', completed: '已完成', failed: '失败', cancelled: '已取消' }[status] ?? status)
 
   const navSkills = useMemo(() => skills.filter(skill => skill.id !== 'general'), [skills])
   const visibleSkills = useMemo(() => {
@@ -119,12 +128,14 @@ export default function AssistantHome({ user, activePack, backendReady, llmMode,
     setPlanning(true)
     setPlanError('')
     try {
-      const plan = await planAssistantTask(message, selectedSkill?.id)
+      const result = await createAssistantTask(message, selectedSkill?.id)
+      const plan = result.plan
       if (!plan.available) {
         setPlanError(plan.message)
         setPlanning(false)
         return
       }
+      setTasks(current => [result.task, ...current].slice(0, 6))
       onLaunch(plan, message)
     } catch (error) {
       setPlanError((error as Error).message || 'AI 助理暂时无法理解这个任务，请稍后重试。')
@@ -271,6 +282,15 @@ export default function AssistantHome({ user, activePack, backendReady, llmMode,
         </div>
 
         <div className="asst-home-note"><b>AI 自动执行</b> · 选品确认、审批和发布前会暂停，等你确认后再继续</div>
+
+        <section className="asst-recent">
+          <div className="asst-recent-head"><b>最近任务</b><button type="button" onClick={() => go('workspace')}>查看全部</button></div>
+          {tasks.length ? <div className="asst-recent-grid">{tasks.slice(0, 4).map(task => <button type="button" className="asst-task-card" key={task.id} onClick={() => go(task.route)}>
+            <span className="asst-task-icon"><AppIcon name={skills.find(skill => skill.id === task.skillId)?.icon ?? 'assistant'} size={15} /></span>
+            <span className="asst-task-copy"><b>{task.goal}</b><small>{task.skillLabel}</small></span>
+            <span className={`asst-task-status ${task.status}`}>{taskStatusLabel(task.status)}</span>
+          </button>)}</div> : <div className="asst-recent-empty">还没有 AI 任务。输入一个目标，我会把它保存为任务并选择技能。</div>}
+        </section>
       </main>
     </div>
   </div>

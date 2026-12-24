@@ -102,6 +102,28 @@ class EvalRun(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, index=True)
 
 
+class AssistantTask(Base):
+    __tablename__ = "assistant_tasks"
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    org_id: Mapped[str] = mapped_column(String(64), nullable=False, default="demo")
+    user_id: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    title: Mapped[str] = mapped_column(String(200), nullable=False, default="")
+    goal: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    skill_id: Mapped[str] = mapped_column(String(40), nullable=False, default="")
+    route: Mapped[str] = mapped_column(String(40), nullable=False, default="")
+    status: Mapped[str] = mapped_column(String(30), nullable=False, default="routed", index=True)
+    message: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    plan_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    workflow_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    result_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now)
+
+    __table_args__ = (
+        Index("idx_assistant_tasks_user_time", "org_id", "user_id", "created_at"),
+    )
+
+
 class Workflow(Base):
     __tablename__ = "workflows"
     id: Mapped[str] = mapped_column(String(80), primary_key=True)

@@ -14,6 +14,20 @@ export type AssistantSkill = {
   available: boolean
 }
 
+export type AssistantTask = {
+  id: string
+  title: string
+  goal: string
+  skillId: string
+  skillLabel: string
+  route: Page
+  status: string
+  message: string
+  workflowId: string | null
+  createdAt: string
+  updatedAt: string
+}
+
 export type AssistantPlan = {
   skill: AssistantSkill
   skillId: string
@@ -39,6 +53,20 @@ type RawSkill = {
   required_inputs: string[]
   examples: string[]
   available: boolean
+}
+
+type RawTask = {
+  id: string
+  title: string
+  goal: string
+  skill_id: string
+  skill_label: string
+  route: Page
+  status: string
+  message: string
+  workflow_id: string | null
+  created_at: string
+  updated_at: string
 }
 
 type RawPlan = {
@@ -70,6 +98,38 @@ function mapSkill(raw: RawSkill): AssistantSkill {
   }
 }
 
+function mapPlan(payload: RawPlan): AssistantPlan {
+  return {
+    skill: mapSkill(payload.skill),
+    skillId: payload.skill_id,
+    available: payload.available,
+    confidence: payload.confidence,
+    matchedKeywords: payload.matched_keywords,
+    message: payload.message,
+    route: payload.route,
+    requiredInputs: payload.required_inputs,
+    autoRun: payload.auto_run,
+    suggestedPrompt: payload.suggested_prompt,
+    planner: payload.planner,
+  }
+}
+
+function mapTask(raw: RawTask): AssistantTask {
+  return {
+    id: raw.id,
+    title: raw.title,
+    goal: raw.goal,
+    skillId: raw.skill_id,
+    skillLabel: raw.skill_label,
+    route: raw.route,
+    status: raw.status,
+    message: raw.message,
+    workflowId: raw.workflow_id,
+    createdAt: raw.created_at,
+    updatedAt: raw.updated_at,
+  }
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, { credentials: 'include', ...init })
   const text = await response.text()
@@ -98,17 +158,29 @@ export async function planAssistantTask(message: string, skillId?: string): Prom
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ message, skill_id: skillId || undefined }),
   })
-  return {
-    skill: mapSkill(payload.skill),
-    skillId: payload.skill_id,
-    available: payload.available,
-    confidence: payload.confidence,
-    matchedKeywords: payload.matched_keywords,
-    message: payload.message,
-    route: payload.route,
-    requiredInputs: payload.required_inputs,
-    autoRun: payload.auto_run,
-    suggestedPrompt: payload.suggested_prompt,
-    planner: payload.planner,
-  }
+  return mapPlan(payload)
+}
+
+
+export async function createAssistantTask(message: string, skillId?: string): Promise<{ task: AssistantTask; plan: AssistantPlan }> {
+  const payload = await request<{ task: RawTask; plan: RawPlan }>('/api/assistant/tasks', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message, skill_id: skillId || undefined }),
+  })
+  return { task: mapTask(payload.task), plan: mapPlan(payload.plan) }
+}
+
+export async function fetchAssistantTasks(limit = 8): Promise<AssistantTask[]> {
+  const payload = await request<{ tasks: RawTask[] }>(`/api/assistant/tasks?limit=${limit}`)
+  return (payload.tasks ?? []).map(mapTask)
+}
+
+export async function updateAssistantTask(id: string, patch: { status?: string; workflowId?: string; result?: Record<string, unknown> }): Promise<AssistantTask> {
+  const payload = await request<{ task: RawTask }>(`/api/assistant/tasks/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status: patch.status, workflow_id: patch.workflowId, result: patch.result }),
+  })
+  return mapTask(payload.task)
 }
