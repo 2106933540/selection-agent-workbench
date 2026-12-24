@@ -22,6 +22,14 @@ export type IconName =
   | 'edit'
   | 'copy'
   | 'close'
+  | 'assistant'
+  | 'bell'
+  | 'clip'
+  | 'mic'
+  | 'settings'
+  | 'lock'
+  | 'arrow'
+  | 'chevron'
 
 const PATHS: Record<IconName, ReactElement> = {
   workbench: <>
@@ -108,6 +116,29 @@ const PATHS: Record<IconName, ReactElement> = {
     <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
   </>,
   close: <path d="m6 6 12 12M18 6 6 18" />,
+  assistant: <>
+    <path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Z" />
+    <path d="m19 15 .7 2.3L22 18l-2.3.7L19 21l-.7-2.3L16 18l2.3-.7L19 15Z" />
+  </>,
+  bell: <>
+    <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
+    <path d="M10 21h4" />
+  </>,
+  clip: <path d="m8 12 6.2-6.2a3 3 0 0 1 4.2 4.2L10.6 18a5 5 0 0 1-7.1-7.1l7-7" />,
+  mic: <>
+    <rect x="9" y="3" width="6" height="11" rx="3" />
+    <path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8" />
+  </>,
+  settings: <>
+    <circle cx="12" cy="12" r="3" />
+    <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.7 2.7-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-3.8v-.2a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.7 17l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.6-1H3.3v-3.8h.2a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.7 7 7.4 4.3l.1.1a1.7 1.7 0 0 0 1.9.3 1.7 1.7 0 0 0 1-1.6v-.2h3.8v.2a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.9 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v3.8h-.2a1.7 1.7 0 0 0-1.7 1.2Z" />
+  </>,
+  lock: <>
+    <rect x="5" y="10" width="14" height="11" rx="3" />
+    <path d="M8 10V7a4 4 0 0 1 8 0v3M12 15v2" />
+  </>,
+  arrow: <path d="M5 12h14M13 6l6 6-6 6" />,
+  chevron: <path d="m9 5 7 7-7 7" />,
 }
 
 export default function AppIcon({ name, size = 18, className, style }: { name: IconName; size?: number; className?: string; style?: CSSProperties }) {

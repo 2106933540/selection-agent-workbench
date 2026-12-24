@@ -2,7 +2,7 @@ import type { AuthUser } from './authApi'
 import type { IconName } from './icons'
 
 export type Domain = 'selection' | 'listing' | 'voice' | 'general'
-export type Page = Domain | 'home' | 'management' | 'workspace' | 'market' | 'approvals' | 'review' | 'audit' | 'agents' | 'competitor' | 'automation' | 'more'
+export type Page = Domain | 'assistant' | 'home' | 'management' | 'workspace' | 'market' | 'approvals' | 'review' | 'audit' | 'agents' | 'competitor' | 'automation' | 'more'
 export type Tab = 'chat' | 'result' | 'evidence' | 'collab' | 'run'
 export type RoleCard = { name: string; role: string; stage: string; color?: string; desc: string; tools?: string }
 
@@ -18,6 +18,7 @@ export type NavModule = { id: Page; label: string; icon: IconName; hint?: string
 export const roleNavigation: Record<AuthUser['role'], { primary: NavModule[]; secondary: NavModule[] }> = {
   operator: {
     primary: [
+      { id: 'assistant', label: 'AI 助理', icon: 'assistant', hint: '一句话下达运营任务' },
       { id: 'home', label: '工作台', icon: 'workbench', hint: '开始一项运营任务' },
       { id: 'selection', label: '选品分析', icon: 'selection', hint: '资料 → 结论 → 转交' },
       { id: 'workspace', label: '我的任务', icon: 'tasks' },
@@ -30,6 +31,7 @@ export const roleNavigation: Record<AuthUser['role'], { primary: NavModule[]; se
   },
   listing: {
     primary: [
+      { id: 'assistant', label: 'AI 助理', icon: 'assistant', hint: '一句话下达运营任务' },
       { id: 'home', label: '工作台', icon: 'workbench', hint: '待接手的上新任务' },
       { id: 'workspace', label: '我的任务', icon: 'tasks' },
     ],
@@ -40,6 +42,7 @@ export const roleNavigation: Record<AuthUser['role'], { primary: NavModule[]; se
   },
   manager: {
     primary: [
+      { id: 'assistant', label: 'AI 助理', icon: 'assistant', hint: '一句话下达运营任务' },
       { id: 'management', label: '管理总览', icon: 'management', hint: '进度、审批、催办' },
       { id: 'approvals', label: '审批', icon: 'approvals', hint: '选品和上新决策' },
     ],
@@ -51,7 +54,7 @@ export const roleNavigation: Record<AuthUser['role'], { primary: NavModule[]; se
     ],
   },
   admin: {
-    primary: [{ id: 'management', label: '管理总览', icon: 'management' }],
+    primary: [{ id: 'assistant', label: 'AI 助理', icon: 'assistant', hint: '一句话下达运营任务' }, { id: 'management', label: '管理总览', icon: 'management' }],
     secondary: [
       { id: 'agents', label: 'Agent 中心', icon: 'chat' },
       { id: 'audit', label: '审计日志', icon: 'approvals' },
@@ -67,6 +70,7 @@ export const tabItems: { id: Tab; label: string }[] = [
   { id: 'run', label: '运行' },
 ]
 export const pageLabels: Record<Page, string> = {
+  assistant: 'AI 助理',
   home: '工作台',
   management: '管理总览',
   selection: '选品分析',
@@ -84,6 +88,7 @@ export const pageLabels: Record<Page, string> = {
   more: '连接器',
 }
 export const pageDescriptions: Record<Page, string> = {
+  assistant: '直接下达任务，由 AI 选择技能并调度流程',
   home: '按当前岗位开始工作',
   management: '全局进度、审批、交接待办和催办',
   selection: '资料 → 选品结论 → 证据',
@@ -101,6 +106,7 @@ export const pageDescriptions: Record<Page, string> = {
   more: '发布网关、客服 feed 与竞品 feed 的连接器状态',
 }
 export const pageIcons: Record<Page, IconName> = {
+  assistant: 'assistant',
   home: 'workbench',
   management: 'management',
   selection: 'selection',

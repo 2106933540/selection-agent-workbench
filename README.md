@@ -6,6 +6,10 @@
 
 ## 界面预览
 
+![AI 助理首页](docs/screenshots/assistant-home.png)
+
+![AI 技能选择](docs/screenshots/assistant-skills.png)
+
 ![登录页](docs/screenshots/login.png)
 
 ![运营任务进度](docs/screenshots/operator-task.png)
@@ -18,6 +22,7 @@
 
 ## 当前能演示什么
 
+- **AI 助理首页（默认）**：浅色、统一的自然语言任务入口；内置技能注册表、模型显示、上传、技能搜索和意图路由。选品任务可自动启动，其他技能会带着目标打开现有工作流；权限不足的技能明确锁定，审批与发布前继续人工确认。原专业工作台保留为独立入口。
 - **角色化多工作台**：同一个后端、同一套工作流和报告数据；运营、上新、主决策、管理员登录后进入不同首页和导航，后端按动作权限校验。导航使用统一的线性 SVG 图标，顶部只保留行业包、岗位和系统状态三组信息。
 - **选品到上新交接**：运营确认选品、主决策审批通过后，系统自动生成上新交接任务；上新专员从工作台接手，运营不执行上架。
 - **主决策管理总览**：管理页拆为“总览 / 审批 / 交接 / 工作流”四个视图；总览只保留核心指标、SLA、管理 Agent、催办和 Top 5 待办。在授权范围内查看全局进度、待审批、交接任务和报告，可发起催办、提升优先级、把上新任务改派给具体负责人；管理 Agent 对话可执行“催办上新/催办待审批/改派/运行升级检查”，不会自动审批或发布。审批、交接、工作流视图支持关键词搜索，工作流支持状态筛选；移动端工作流表格自动切换为卡片列表。
@@ -280,7 +285,7 @@ python -m app.legacy_migration --source runs/workflows.sqlite3
 
 ## 技术栈
 
-- 前端：React 18、TypeScript、Vite、Ant Design；角色导航、页面配置、审批队列、管理审批/交接卡片与工作流视图已从 `App.tsx` 拆出；审批页、工作流视图、图表与 Markdown 渲染按需加载，React / Ant Design 独立分包，并增加全局错误边界
+- 前端：React 18、TypeScript、Vite、Ant Design；AI 助理页、技能路由和浅色样式独立成文件；角色导航、页面配置、审批队列、管理审批/交接卡片与工作流视图已从 `App.tsx` 拆出；审批页、工作流视图、图表与 Markdown 渲染按需加载，React / Ant Design 独立分包，并增加全局错误边界
 - 后端：Python、FastAPI、Pydantic、SQLAlchemy、Alembic、SQLite/PostgreSQL、pytest；可选 OpenTelemetry
 - Agent：自定义 Agent loop 与独立 Skill；规则和确定性计算负责业务数字，可选模型用于规划/语言处理
 

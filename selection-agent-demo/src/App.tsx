@@ -8,6 +8,8 @@ import { fetchIndustryPacks, type IndustryPack } from './industryApi'
 import type { AuthUser } from './authApi'
 import ThemeSwatches from './ThemeSwatches'
 import AppIcon from './icons'
+import AssistantHome from './AssistantHome'
+import type { AssistantPlan } from './assistantApi'
 import SelectionResultPanel, { type SelectionResult } from './features/selection/SelectionResultPanel'
 import { numText, pctText, riskColor, usageText } from './features/selection/format'
 import VoicePanel, { type Feedback, type VoiceResult } from './features/voice/VoicePanel'
@@ -120,7 +122,7 @@ function isDefaultThreadTitle(title: string): boolean {
 }
 
 export default function App({ user, onLogout }: { user: AuthUser; onLogout: () => Promise<void> }) {
-  const [page, setPage] = useState<Page>(() => (user.role === 'manager' || user.role === 'admin' ? 'management' : 'home'))
+  const [page, setPage] = useState<Page>('assistant')
   const [tab, setTab] = useState<Tab>('chat')
   const [llmMode, setLlmMode] = useState<string | null>(null)
   const [selectionResult, setSelectionResult] = useState<SelectionResult | null>(() => readJson(SELECTION_RESULT_KEY, null))
@@ -2010,6 +2012,55 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
     if (user.role === 'manager' || user.role === 'admin') return renderManagement()
     if (user.role === 'listing') return renderListingHome()
     return renderOperatorHome()
+  }
+
+  const launchAssistantPlan = (plan: AssistantPlan, assistantGoal: string) => {
+    if (!plan.available) { message.warning(plan.message); return }
+    message.info(plan.message)
+    if (plan.route === 'selection') {
+      setPage('selection')
+      setTab('chat')
+      setOpsQuestion(assistantGoal)
+      if (plan.autoRun) void runSelectionPipeline({ message: assistantGoal })
+      return
+    }
+    if (plan.route === 'management') {
+      setPage('management')
+      setManagementQuestion(assistantGoal)
+      return
+    }
+    if (isDomainPage(plan.route)) {
+      setPage(plan.route)
+      setTab('chat')
+      setOpsQuestion(assistantGoal)
+      return
+    }
+    setPage(plan.route)
+  }
+
+  const openAssistantWorkflows = () => {
+    if (user.role === 'manager' || user.role === 'admin') {
+      setPage('management')
+      setManagementView('workflows')
+    } else {
+      setPage('workspace')
+    }
+  }
+
+  if (page === 'assistant') {
+    return <AssistantHome
+      user={user}
+      activePack={activePack}
+      backendReady={backendReady}
+      llmMode={llmMode}
+      taskCount={tasks.filter(task => task.status === '待处理').length}
+      approvalCount={approvals.length}
+      onNavigate={openPage}
+      onLaunch={launchAssistantPlan}
+      onUpload={onUpload}
+      onProfessional={() => setPage('home')}
+      onOpenWorkflows={openAssistantWorkflows}
+    />
   }
 
   const content = showTabs
