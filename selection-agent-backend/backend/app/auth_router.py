@@ -78,7 +78,7 @@ def demo_accounts() -> dict:
                 "permissions": sorted(auth.ROLE_PERMISSIONS.get(item["role"], frozenset())),
                 "org": item.get("org", "demo"),
             }
-            for item in auth.team_accounts()
+            for item in auth.team_accounts() if item.get("source") != "local"
         ]
     }
 

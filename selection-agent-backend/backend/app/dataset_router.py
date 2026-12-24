@@ -35,8 +35,8 @@ def _org(user: dict[str, Any]) -> str:
 
 
 @router.get("")
-def list_imported_datasets(user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
-    return {"datasets": dataset_service.list_datasets(_org(user))}
+def list_imported_datasets(include_archived: bool = False, user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
+    return {"datasets": dataset_service.list_datasets(_org(user), str(user.get("role") or ""), include_archived and user.get("role") == "admin")}
 
 
 @router.post("/preview")
@@ -89,6 +89,8 @@ def get_imported_dataset(dataset_id: str, user: dict[str, Any] = Depends(get_cur
     dataset = dataset_service.dataset_detail(_org(user), dataset_id)
     if not dataset:
         raise HTTPException(status_code=404, detail="dataset not found")
+    if user.get("role") != "admin" and str(user.get("role") or "") not in dataset.get("allowed_roles", []):
+        raise HTTPException(status_code=403, detail="当前角色无权查看该数据集")
     references = []
     try:
         for case in case_service.list_cases(user, scope="all")["cases"]:
@@ -102,7 +104,7 @@ def get_imported_dataset(dataset_id: str, user: dict[str, Any] = Depends(get_cur
 def _launch_selection(ids: list[str], user: dict[str, Any]) -> dict[str, Any]:
     org = _org(user)
     try:
-        bundle = dataset_service.selection_bundle(org, ids)
+        bundle = dataset_service.selection_bundle(org, ids, str(user.get("role") or ""))
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     if not bundle["files"]:
@@ -144,9 +146,48 @@ def start_voice(dataset_id: str, user: dict[str, Any] = Depends(require_permissi
         raise HTTPException(status_code=404, detail="dataset not found")
     if dataset.kind not in {"review", "return_reason"}:
         raise HTTPException(status_code=422, detail="只有评价或退货原因数据集可启动客服归因")
+    if dataset.archived_at:
+        raise HTTPException(status_code=409, detail="数据集已归档，不能继续用于新任务")
+    detail = dataset_service.dataset_detail(org, dataset_id) or {}
+    if user.get("role") != "admin" and str(user.get("role") or "") not in detail.get("allowed_roles", []):
+        raise HTTPException(status_code=403, detail="当前角色无权使用该数据集")
     rows = dataset_service.dataset_detail(org, dataset_id)["rows"]
     kind = "商品评价" if dataset.kind == "review" else "退货原因"
     feedback = [{"id": row.get("feedback_id") or f"{dataset_id}-{index}", "kind": kind, "text": str(row.get("text") or "")} for index, row in enumerate(rows, 1)]
     context = {"feedback": feedback, "industry_pack": dataset.pack_id, "dataset_id": dataset.id, "dataset_name": dataset.name}
     result = create_assistant_task(AssistantTaskCreate(message=f"对数据集「{dataset.name}」的 {len(feedback)} 条客服样本做问题归因", skill_id="voice", context=context), user)
     return {"task": result.get("task"), "plan": result.get("plan"), "dataset": dataset_service.dataset_summary(dataset)}
+
+
+class DatasetAccessUpdate(BaseModel):
+    allowed_roles: list[str] = Field(min_length=1, max_length=4)
+
+
+@router.patch("/{dataset_id}/access")
+def update_dataset_access(dataset_id: str, payload: DatasetAccessUpdate, user: dict[str, Any] = Depends(require_permission("data:manage"))) -> dict[str, Any]:
+    try:
+        dataset = dataset_service.update_access(_org(user), dataset_id, payload.allowed_roles)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if not dataset:
+        raise HTTPException(status_code=404, detail="dataset not found")
+    record_audit("dataset.access.update", user=user, resource_type="dataset", resource_id=dataset_id, detail={"allowed_roles": dataset["allowed_roles"]})
+    return {"dataset": dataset}
+
+
+@router.post("/{dataset_id}/archive")
+def archive_imported_dataset(dataset_id: str, user: dict[str, Any] = Depends(require_permission("data:manage"))) -> dict[str, Any]:
+    dataset = dataset_service.archive_dataset(_org(user), dataset_id, True)
+    if not dataset:
+        raise HTTPException(status_code=404, detail="dataset not found")
+    record_audit("dataset.archive", user=user, resource_type="dataset", resource_id=dataset_id)
+    return {"dataset": dataset}
+
+
+@router.post("/{dataset_id}/restore")
+def restore_imported_dataset(dataset_id: str, user: dict[str, Any] = Depends(require_permission("data:manage"))) -> dict[str, Any]:
+    dataset = dataset_service.archive_dataset(_org(user), dataset_id, False)
+    if not dataset:
+        raise HTTPException(status_code=404, detail="dataset not found")
+    record_audit("dataset.restore", user=user, resource_type="dataset", resource_id=dataset_id)
+    return {"dataset": dataset}

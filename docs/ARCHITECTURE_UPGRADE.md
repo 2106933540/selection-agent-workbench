@@ -250,10 +250,19 @@ OTEL_EXPORTER_OTLP_ENDPOINT=
 - 可编辑权限：新增 `role_permissions` 表与迁移 `a7c9e1d2f4b6`；`/api/access-control` 提供用户目录、角色边界、权限矩阵；管理员可按角色移除可选权限，角色核心（数据/权限管理、最终审批、选品运行/确认、上新提交）不可移除，超出默认职责边界的授予被 422 拒绝。修改写入审计，立即作用于后续请求。
 - 成员目录：当前读取组织身份目录/本地演示账号，作为治理入口；真正的用户创建/停用与 SSO 组织同步仍应由身份提供商负责（不在本轮本地账号表范围内）。
 
+## 14. 上线前 P0 加固
+
+- 连接器配置与业务执行拆分：`connector:manage` 留给管理员配置连接器；`integration:publish` 授予上新，用于在审批通过后提交发布；`integration:sync` 授予运营，用于客服/竞品数据同步；竞品页面同步走相同权限。管理员对发布/同步接口返回 403。
+- 账号生命周期：新增 `local_users` 表（迁移 `b8d0f2e3a5c7`）和管理员 API/UI，支持本地小团队账号创建、角色调整、停用/恢复。密码使用独立随机盐 PBKDF2 存储；停用后旧会话立即 401；当前账号不能停用自己，最后一个管理员不能降级/停用。生产仍以 OIDC/SSO 为主，proxy 模式拒绝本地账号创建并委派身份网关。
+- 数据隐私和生命周期：反馈文本入库前服务端脱敏邮箱/手机号/身份证/带标签订单号；导入后删除原始上传；未导入预览上传按 `dataset_upload_retention_hours`（默认 24h）清理。数据集保存 `allowed_roles_json`，列表/详情/组合/客服归因都按角色拒绝无权限使用；归档只禁止新任务，不删除旧 Case 来源或原始行血缘。管理员在数据详情“数据治理”卡设置角色范围、归档/恢复。
+- 迁移 `c1d2e3f4a5b6` 给 `imported_datasets` 增加访问角色和归档字段；迁移链最新为 `c1d2e3f4a5b6`。
+- 真实模型实跑：当前运行后端健康报告 `llm_mode=deepseek` / `deepseek-chat`；用已导入且已校验的 2026 冬季羽绒服数据发起选品，生成 `selection_sess_4b041376319a` / WF-2601，状态进入待运营确认，毛利率血缘有 4 个来源行。该次实跑同时发现摘要回退可能包含 Markdown 标题的问题并已修正。
+- 仍未完成的生产基础设施：正式 OIDC 身份提供商部署、PostgreSQL/共享存储/备份监控、真实企业数据隐私评审与业务验收。详见 `docs/GOLIVE_RUNBOOK.md`。
+
 ## 验证
 
 ```text
-backend pytest：219 passed
+backend pytest：223 passed
 browser Playwright：27 passed
 frontend tsc -b：通过
 frontend vite build：通过

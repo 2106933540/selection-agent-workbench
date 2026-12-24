@@ -10,7 +10,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from typing import Iterator
 
-from sqlalchemy import DateTime, Float, Index, Integer, String, Text, create_engine
+from sqlalchemy import Boolean, DateTime, Float, Index, Integer, String, Text, create_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -146,6 +146,8 @@ class ImportedDataset(Base):
     rows_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
     errors_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
     selection_files_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    allowed_roles_json: Mapped[str] = mapped_column(Text, nullable=False, default='["operator","manager","admin"]')
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     source_upload_id: Mapped[str] = mapped_column(String(64), nullable=False, default="")
     created_by: Mapped[str] = mapped_column(String(120), nullable=False, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, index=True)
@@ -159,6 +161,24 @@ class RolePermission(Base):
     role: Mapped[str] = mapped_column(String(32), primary_key=True)
     permissions_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
     updated_by: Mapped[str] = mapped_column(String(120), nullable=False, default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now)
+
+
+class LocalUser(Base):
+    """Independently manageable local account for small-team pilots (SSO replaces this in production)."""
+
+    __tablename__ = "local_users"
+    id: Mapped[str] = mapped_column(String(48), primary_key=True)
+    org_id: Mapped[str] = mapped_column(String(64), nullable=False, default="demo", index=True)
+    username: Mapped[str] = mapped_column(String(80), nullable=False, unique=True, index=True)
+    name: Mapped[str] = mapped_column(String(120), nullable=False, default="")
+    role: Mapped[str] = mapped_column(String(32), nullable=False, default="operator")
+    team: Mapped[str] = mapped_column(String(80), nullable=False, default="")
+    password_hash: Mapped[str] = mapped_column(String(128), nullable=False)
+    password_salt: Mapped[str] = mapped_column(String(64), nullable=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    created_by: Mapped[str] = mapped_column(String(120), nullable=False, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now)
 
 

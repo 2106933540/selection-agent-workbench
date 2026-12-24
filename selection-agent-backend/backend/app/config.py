@@ -71,6 +71,7 @@ class Settings(BaseSettings):
     db_row_limit: int = 5000
     db_read_only: bool = True
     upload_max_mb: int = 10
+    dataset_upload_retention_hours: int = 24
 
     reference_now: str = "2026-12-14 18:00:00"
     max_agent_steps: int = 18

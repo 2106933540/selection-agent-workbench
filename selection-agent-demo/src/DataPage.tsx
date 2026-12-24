@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, Card, Checkbox, Drawer, Empty, Input, Modal, Select, Skeleton, Tag, message } from 'antd'
 import type { AuthUser } from './authApi'
 import {
-  fetchImportedDataset, fetchImportedDatasets, importDataset, previewDatasetCsv, startCombinedSelection, startDatasetVoice, validateDatasetMapping,
+  fetchImportedDataset, fetchImportedDatasets, importDataset, previewDatasetCsv, startCombinedSelection, startDatasetVoice, validateDatasetMapping, updateDatasetAccess, archiveDataset,
   type DatasetDetail, type DatasetKind, type DatasetPreview, type DatasetReference, type DatasetSummary, type DatasetValidation,
 } from './datasetApi'
 import AppIcon from './icons'
@@ -50,6 +50,8 @@ export default function DataPage({ user, packId, onOpenCase }: Props) {
   const [composeOpen, setComposeOpen] = useState(false)
   const [composeIds, setComposeIds] = useState<string[]>([])
   const [references, setReferences] = useState<DatasetReference[]>([])
+  const [detailRoles, setDetailRoles] = useState<string[]>([])
+  const [governanceBusy, setGovernanceBusy] = useState('')
   const [uploading, setUploading] = useState(false)
   const [validating, setValidating] = useState(false)
   const [importing, setImporting] = useState(false)
@@ -62,7 +64,7 @@ export default function DataPage({ user, packId, onOpenCase }: Props) {
 
   const load = async () => {
     setLoading(true)
-    try { setDatasets((await fetchImportedDatasets()).datasets) }
+    try { setDatasets((await fetchImportedDatasets(user.role === 'admin')).datasets) }
     catch (err) { message.error((err as Error).message) }
     finally { setLoading(false) }
   }
@@ -105,7 +107,7 @@ export default function DataPage({ user, packId, onOpenCase }: Props) {
 
   const openDetail = async (datasetId: string) => {
     setDetailLoading(true); setDetail(null)
-    try { const payload = await fetchImportedDataset(datasetId); setDetail(payload.dataset); setReferences(payload.references || []) }
+    try { const payload = await fetchImportedDataset(datasetId); setDetail(payload.dataset); setReferences(payload.references || []); setDetailRoles(payload.dataset.allowed_roles || []) }
     catch (err) { message.error((err as Error).message); setDetailLoading(false); return }
     setDetailLoading(false)
   }
@@ -143,6 +145,25 @@ export default function DataPage({ user, packId, onOpenCase }: Props) {
     finally { setStartingId('') }
   }
 
+  const saveAccess = async () => {
+    if (!detail || governanceBusy) return
+    setGovernanceBusy('access')
+    try {
+      const payload = await updateDatasetAccess(detail.id, detailRoles)
+      setDetail(payload.dataset); setDetailRoles(payload.dataset.allowed_roles || [])
+      message.success('已保存数据集访问范围，下一次请求立即生效')
+    } catch (err) { message.error((err as Error).message) }
+    finally { setGovernanceBusy('') }
+  }
+  const toggleArchive = async () => {
+    if (!detail || governanceBusy) return
+    setGovernanceBusy('archive')
+    try {
+      const payload = await archiveDataset(detail.id, Boolean(detail.archived_at))
+      setDetail(payload.dataset); message.success(detail.archived_at ? '已恢复数据集，可重新用于新任务' : '已归档数据集，旧 Case 仍保留来源'); await load()
+    } catch (err) { message.error((err as Error).message) }
+    finally { setGovernanceBusy('') }
+  }
   const activeFields = preview?.fields?.length ? preview.fields : FIELDS.map(field => ({ ...field, hint: field.hint }))
   const requiredFields = activeFields.filter(field => field.required)
   const optionalFields = activeFields.filter(field => !field.required)
@@ -200,7 +221,7 @@ export default function DataPage({ user, packId, onOpenCase }: Props) {
 
     <Card className="ops-panel" size="small" title={<span className="data-card-title"><AppIcon name="tasks" size={16} />已导入数据集</span>} extra={<>{canRun && <Button size="small" type="primary" onClick={() => { setComposeIds(datasets.filter(item => item.kind === 'product' && item.is_latest).slice(0, 1).map(item => item.id)); setComposeOpen(true) }}>组合选品（多数据集）</Button>}<Button size="small" onClick={() => void load()}>刷新</Button></>}>
       {loading ? <Skeleton active paragraph={{ rows: 4 }} /> : datasets.length ? <div className="data-table-wrap"><table className="data-table"><thead><tr><th>数据集 / 文件</th><th>有效 / 总行</th><th>质量</th><th>错误</th><th>导入</th><th /></tr></thead><tbody>{datasets.map(item => <tr key={item.id}>
-        <td><div className="data-name"><b>{item.name} <Tag>{item.kind_label}</Tag> <Tag color={item.is_latest ? 'blue' : 'default'}>v{item.version}{item.is_latest ? ' 最新' : ''}</Tag></b><small>{item.id} · {item.file_name} · {item.lineage_id}</small></div></td>
+        <td><div className="data-name"><b>{item.name} <Tag>{item.kind_label}</Tag> <Tag color={item.is_latest ? 'blue' : 'default'}>v{item.version}{item.is_latest ? ' 最新' : ''}</Tag>{item.archived_at && <Tag color="red">已归档</Tag>}</b><small>{item.id} · {item.file_name} · {item.lineage_id}</small></div></td>
         <td><b>{item.valid_count}</b> / {item.row_count}</td>
         <td><Tag color={qualityColor(item.quality_score)}>{item.quality_score.toFixed(1)}%</Tag></td>
         <td>{item.error_count ? <Tag color="red">{item.error_count} 行</Tag> : <Tag color="green">无</Tag>}</td>
@@ -215,6 +236,7 @@ export default function DataPage({ user, packId, onOpenCase }: Props) {
         <Card size="small" title="有效数据预览" className="data-detail-card"><div className="data-preview-wrap"><table className="data-preview-table">{detail.kind === 'product' ? <><thead><tr><th>原始行</th><th>SKU</th><th>商品</th><th>类目</th><th>售价</th><th>成本</th><th>渠道</th><th>月销</th></tr></thead><tbody>{detail.rows.slice(0, 10).map(row => <tr key={row.sku}><td>{row.source_row || '—'}</td><td>{row.sku}</td><td>{row.product_name}</td><td>{row.category}</td><td>{row.price}</td><td>{row.cost}</td><td>{row.channel}</td><td>{row.monthly_sales ?? '—'}</td></tr>)}</tbody></> : <><thead><tr><th>原始行</th><th>反馈 ID</th><th>SKU</th><th>评分 / 退货数</th><th>平台</th><th>文本</th></tr></thead><tbody>{detail.rows.slice(0, 10).map(row => <tr key={row.feedback_id}><td>{row.source_row || '—'}</td><td>{row.feedback_id}</td><td>{row.sku || '—'}</td><td>{row.rating ?? row.return_count ?? '—'}</td><td>{row.channel || '—'}</td><td>{row.text}</td></tr>)}</tbody></>}</table></div></Card>
         {detail.errors.length > 0 && <Card size="small" title={`导入时隔离的错误（${detail.errors.length}）`} className="data-detail-card"><div className="data-error-panel"><div>{detail.errors.slice(0, 20).map((item, index) => <div className="data-error-line" key={index}><Tag color="red">{item.row ? `第 ${item.row} 行` : '映射'}</Tag><code>{item.field}</code><span>{item.message}</span></div>)}</div></div></Card>}
         <Card size="small" title="选品资料" className="data-detail-card"><p className="wb-note">导入时已生成标准化价格表与供应商报价，现有选品 Agent 读取这两个文件；数据来源会写入 workflow 和 Case。</p>{detail.selection_files.map(name => <div className="data-file-chip" key={name}><AppIcon name="clip" size={14} />{name}</div>)}</Card>
+        {canManageData && <Card size="small" title="数据治理" className="data-detail-card"><p className="wb-note">管理员决定哪些角色可以把这个版本用于新的选品/归因；归档后不可用于新任务，但旧 Case 的来源仍保留。</p><div className="data-governance-row"><label>可使用的角色<Select mode="multiple" aria-label="数据集允许的角色" value={detailRoles} style={{ width: '100%' }} options={[{ value: 'admin', label: '系统管理员（始终可管）', disabled: true }, { value: 'operator', label: '运营' }, { value: 'listing', label: '上新' }, { value: 'manager', label: '老板 / 决策' }]} onChange={values => setDetailRoles(values.includes('admin') ? values : ['admin', ...values])} /></label><Button type="primary" loading={governanceBusy === 'access'} onClick={() => void saveAccess()}>保存访问范围</Button><Button danger={!detail.archived_at} loading={governanceBusy === 'archive'} onClick={() => void toggleArchive()}>{detail.archived_at ? '恢复数据集' : '归档数据集'}</Button></div></Card>}
         <Card size="small" title="版本历史" className="data-detail-card">{detail.versions.map(item => <div className="data-version-row" key={item.id}><span><b>v{item.version}</b> · {item.valid_count} / {item.row_count} 行 · {new Date(item.created_at).toLocaleString('zh-CN', { hour12: false })}</span><Tag color={item.id === detail.id ? 'blue' : 'default'}>{item.id === detail.id ? '当前查看' : item.is_latest ? '最新' : '历史版本'}</Tag></div>)}<p className="wb-note">重导生成新版本，不覆盖旧版本；已启动的 Case 保持原版本引用。</p></Card>
         <Card size="small" title="引用历史" className="data-detail-card">{references.length ? references.map(item => <div className="data-reference-row" key={item.id}><span><b>{item.title}</b><small>{item.id} · {item.stage}</small></span><Button size="small" onClick={() => onOpenCase(item.id)}>打开 Case</Button></div>) : <p className="wb-note">还没有 Case 引用这个数据集版本。</p>}</Card>
       </>}

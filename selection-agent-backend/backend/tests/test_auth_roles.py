@@ -190,3 +190,48 @@ def test_admin_can_edit_role_permissions_within_boundary_and_core_is_protected(m
     finally:
         admin.put("/api/access-control/roles/listing", json={"permissions": before})
         admin.put("/api/access-control/roles/admin", json={"permissions": admin_before})
+
+def test_connector_configuration_is_separated_from_business_publish_and_sync(monkeypatch):
+    monkeypatch.setattr(settings, "auth_disabled", False)
+    admin = _client("admin")
+    admin_me = admin.get("/api/auth/me").json()["user"]
+    assert "connector:manage" in admin_me["permissions"]
+    assert not {"integration:publish", "integration:sync"} & set(admin_me["permissions"])
+    assert admin.post("/api/integrations/customer/sync").status_code == 403
+    assert admin.post("/api/integrations/competitor/sync").status_code == 403
+    assert admin.post("/api/integrations/publish/not-exist", json={}).status_code == 403
+    listing = _client("listing")
+    assert "integration:publish" in listing.get("/api/auth/me").json()["user"]["permissions"]
+    assert "connector:manage" not in listing.get("/api/auth/me").json()["user"]["permissions"]
+    assert listing.post("/api/integrations/publish/not-exist", json={}).status_code == 404
+    operator = _client("operator")
+    assert "integration:sync" in operator.get("/api/auth/me").json()["user"]["permissions"]
+    assert "integration:publish" not in operator.get("/api/auth/me").json()["user"]["permissions"]
+
+
+def test_admin_local_account_lifecycle_and_immediate_session_effect(monkeypatch):
+    from uuid import uuid4
+
+    monkeypatch.setattr(settings, "auth_disabled", False)
+    admin = _client("admin")
+    username = f"qa_{uuid4().hex[:6]}"
+    created = admin.post("/api/access-control/users", json={"username": username, "name": "QA 新成员", "role": "operator", "password": "temporary-pass-123"})
+    assert created.status_code == 200, created.text
+    new_id = created.json()["created_user"]["id"]
+    assert created.json()["created_user"]["source"] == "local"
+    member = _client()
+    login = member.post("/api/auth/login", json={"username": username, "password": "temporary-pass-123"})
+    assert login.status_code == 200 and login.json()["user"]["role"] == "operator"
+    changed = admin.patch(f"/api/access-control/users/{new_id}", json={"role": "listing"})
+    assert changed.status_code == 200
+    assert member.get("/api/auth/me").json()["user"]["role"] == "listing"
+    disabled = admin.patch(f"/api/access-control/users/{new_id}", json={"enabled": False})
+    assert disabled.status_code == 200
+    assert member.get("/api/auth/me").status_code == 401
+    assert member.post("/api/auth/login", json={"username": username, "password": "temporary-pass-123"}).status_code == 401
+    demo_accounts = _client().get("/api/auth/demo-accounts").json()["accounts"]
+    assert all(item["username"] != username for item in demo_accounts)
+    restarted = admin.patch(f"/api/access-control/users/{new_id}", json={"enabled": True})
+    assert restarted.status_code == 200
+    assert member.post("/api/auth/login", json={"username": username, "password": "temporary-pass-123"}).status_code == 200
+    admin.patch(f"/api/access-control/users/{new_id}", json={"enabled": False})

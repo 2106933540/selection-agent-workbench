@@ -83,3 +83,5 @@
 .data-compose-row .ant-tag { margin-inline-end: 0; font-size: 9px; }
 .data-compose-row small { color: #8798ad; font-size: 10px; }
 .data-name .ant-tag { margin-inline-end: 0; font-size: 9px; line-height: 16px; }
+.data-governance-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.data-governance-row label { display: flex; flex: 1 1 260px; flex-direction: column; gap: 4px; color: #627891; font-size: 11px; }

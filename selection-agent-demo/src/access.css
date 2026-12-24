@@ -25,4 +25,6 @@
 .access-permission small { color: #92a2b4; font-family: monospace; font-size: 9px; }
 .access-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; padding-top: 12px; border-top: 1px solid #edf2f8; }
 .access-actions > span { margin-right: auto; color: #7189a2; font-size: 11px; }
+.access-user-form { display: flex; flex-direction: column; gap: 10px; }
+.access-user-form label { display: flex; flex-direction: column; gap: 5px; color: #496684; font-size: 12px; }
 @media (max-width: 960px) { .access-layout { grid-template-columns: 1fr; } .access-permissions { grid-template-columns: 1fr; } .access-hero { align-items: flex-start; flex-direction: column; } }

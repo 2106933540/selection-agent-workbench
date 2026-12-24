@@ -9,6 +9,8 @@ export type DatasetSummary = {
   lineage_id: string
   version: number
   is_latest: boolean
+  allowed_roles: string[]
+  archived_at: string | null
   file_name: string
   row_count: number
   valid_count: number
@@ -56,8 +58,8 @@ async function json<T>(response: Response): Promise<T> {
   return payload as T
 }
 
-export function fetchImportedDatasets(): Promise<{ datasets: DatasetSummary[] }> {
-  return fetch('/api/data-imports', { credentials: 'include' }).then(response => json(response))
+export function fetchImportedDatasets(includeArchived = false): Promise<{ datasets: DatasetSummary[] }> {
+  return fetch(`/api/data-imports${includeArchived ? '?include_archived=true' : ''}`, { credentials: 'include' }).then(response => json(response))
 }
 
 export function fetchImportedDataset(datasetId: string): Promise<{ dataset: DatasetDetail; references: DatasetReference[] }> {
@@ -92,4 +94,12 @@ export function startCombinedSelection(datasetIds: string[]): Promise<{ task: Re
 
 export function startDatasetVoice(datasetId: string): Promise<{ task: Record<string, any>; plan: Record<string, any>; dataset: DatasetSummary }> {
   return fetch(`/api/data-imports/${encodeURIComponent(datasetId)}/voice`, { method: 'POST', credentials: 'include' }).then(response => json(response))
+}
+
+export function updateDatasetAccess(datasetId: string, allowedRoles: string[]): Promise<{ dataset: DatasetDetail }> {
+  return fetch(`/api/data-imports/${encodeURIComponent(datasetId)}/access`, { method: 'PATCH', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ allowed_roles: allowedRoles }) }).then(response => json(response))
+}
+
+export function archiveDataset(datasetId: string, restore = false): Promise<{ dataset: DatasetDetail }> {
+  return fetch(`/api/data-imports/${encodeURIComponent(datasetId)}/${restore ? 'restore' : 'archive'}`, { method: 'POST', credentials: 'include' }).then(response => json(response))
 }

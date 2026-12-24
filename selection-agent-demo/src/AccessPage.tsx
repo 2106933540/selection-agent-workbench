@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Alert, Button, Card, Checkbox, Empty, Skeleton, Tag, message } from 'antd'
+import { Alert, Button, Card, Checkbox, Empty, Input, Modal, Select, Skeleton, Switch, Tag, message } from 'antd'
 import type { AuthUser } from './authApi'
 import './access.css'
 
 type RoleRow = { role: string; label: string; note: string; default_permissions: string[]; permissions: string[]; core_permissions: string[]; allowed_permissions: string[]; overridden: boolean }
-type AccessView = { users: { id: string; username: string; name: string; role: string; role_label: string; org: string }[]; roles: RoleRow[]; permission_labels: Record<string, string>; permission_groups: Record<string, string[]> }
+type AccessUser = { id: string; username: string; name: string; role: string; role_label: string; org: string; enabled: boolean; source: string }
+type AccessView = { users: AccessUser[]; roles: RoleRow[]; permission_labels: Record<string, string>; permission_groups: Record<string, string[]>; local_accounts_available: boolean }
 
 export default function AccessPage({ user }: { user: AuthUser }) {
   const [data, setData] = useState<AccessView | null>(null)
@@ -12,6 +13,9 @@ export default function AccessPage({ user }: { user: AuthUser }) {
   const [activeRole, setActiveRole] = useState('admin')
   const [draft, setDraft] = useState<string[]>([])
   const [saving, setSaving] = useState(false)
+  const [createOpen, setCreateOpen] = useState(false)
+  const [userBusy, setUserBusy] = useState('')
+  const [newUser, setNewUser] = useState({ username: '', name: '', role: 'operator', password: '' })
 
   const load = async () => {
     setLoading(true)
@@ -40,6 +44,29 @@ export default function AccessPage({ user }: { user: AuthUser }) {
     } catch (error) { message.error((error as Error).message) }
     finally { setSaving(false) }
   }
+  const createUser = async () => {
+    if (userBusy) return
+    setUserBusy('create')
+    try {
+      const response = await fetch('/api/access-control/users', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(newUser) })
+      const payload = await response.json()
+      if (!response.ok) throw new Error(payload.detail || '创建账号失败')
+      setData(payload); setCreateOpen(false); setNewUser({ username: '', name: '', role: 'operator', password: '' })
+      message.success(`已创建本地账号 ${payload.created_user.username}，可立即登录`)
+    } catch (error) { message.error((error as Error).message) }
+    finally { setUserBusy('') }
+  }
+  const updateUser = async (member: AccessUser, patch: Record<string, unknown>) => {
+    if (userBusy) return
+    setUserBusy(member.id)
+    try {
+      const response = await fetch(`/api/access-control/users/${encodeURIComponent(member.id)}`, { method: 'PATCH', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch) })
+      const payload = await response.json()
+      if (!response.ok) throw new Error(payload.detail || '更新成员失败')
+      setData(payload); message.success(`已更新成员 ${member.username}`)
+    } catch (error) { message.error((error as Error).message) }
+    finally { setUserBusy('') }
+  }
   if (loading || !data) return <div className="wb-page-stack"><Card className="ops-panel"><Skeleton active paragraph={{ rows: 8 }} /></Card></div>
   if (!user.permissions.includes('user:manage')) return <Alert type="warning" showIcon message="只有系统管理员可以管理用户与角色权限。" />
   return <div className="wb-page-stack access-page">
@@ -56,9 +83,18 @@ export default function AccessPage({ user }: { user: AuthUser }) {
         </>}
       </Card>
     </div>
-    <Card className="ops-panel" size="small" title="成员目录" extra={<span className="wb-note">账号来源：组织身份目录 / 本地演示账号</span>}>
-      <div className="data-table-wrap"><table className="data-table"><thead><tr><th>成员</th><th>账号</th><th>角色</th><th>组织</th></tr></thead><tbody>{data.users.map(member => <tr key={member.id}><td><b>{member.name}</b></td><td><code>{member.username}</code></td><td><Tag color={member.role === 'admin' ? 'blue' : member.role === 'manager' ? 'gold' : 'default'}>{member.role_label}</Tag></td><td>{member.org}</td></tr>)}</tbody></table></div>
+    <Card className="ops-panel" size="small" title="成员目录" extra={<>{data.local_accounts_available && <Button size="small" type="primary" onClick={() => setCreateOpen(true)}>创建本地账号</Button>}<span className="wb-note"> 本地账号仅小团队试点；生产由 OIDC/SSO 管理</span></>}>
+      <div className="data-table-wrap"><table className="data-table"><thead><tr><th>成员</th><th>账号</th><th>角色</th><th>状态</th><th>账号来源</th></tr></thead><tbody>{data.users.map(member => <tr key={member.id}><td><b>{member.name}</b></td><td><code>{member.username}</code></td><td>{member.source === 'local' ? <Select size="small" aria-label={`${member.username} 角色`} value={member.role} loading={userBusy === member.id} style={{ width: 130 }} options={data.roles.map(item => ({ value: item.role, label: item.label }))} onChange={role => void updateUser(member, { role })} /> : <Tag color={member.role === 'admin' ? 'blue' : member.role === 'manager' ? 'gold' : 'default'}>{member.role_label}</Tag>}</td><td>{member.source === 'local' ? <Switch size="small" checked={member.enabled} loading={userBusy === member.id} disabled={member.username === user.username} onChange={enabled => void updateUser(member, { enabled })} /> : <Tag color="green">启用</Tag>}</td><td><Tag>{member.source === 'local' ? '本地账号' : '身份目录'}</Tag></td></tr>)}</tbody></table></div>
       {!data.users.length && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="当前组织没有成员" />}
     </Card>
+    <Modal open={createOpen} onCancel={() => setCreateOpen(false)} onOk={() => void createUser()} okText="创建账号" cancelText="取消" confirmLoading={userBusy === 'create'} title="创建本地账号">
+      <div className="access-user-form">
+        <label>登录账号<Input aria-label="新成员登录账号" value={newUser.username} onChange={event => setNewUser({ ...newUser, username: event.target.value })} placeholder="例如 zhangsan（仅字母数字 . _ -）" /></label>
+        <label>姓名<Input aria-label="新成员姓名" value={newUser.name} onChange={event => setNewUser({ ...newUser, name: event.target.value })} /></label>
+        <label>角色<Select aria-label="新成员角色" value={newUser.role} style={{ width: '100%' }} options={data.roles.map(item => ({ value: item.role, label: item.label }))} onChange={role => setNewUser({ ...newUser, role })} /></label>
+        <label>初始密码<Input.Password aria-label="新成员初始密码" value={newUser.password} onChange={event => setNewUser({ ...newUser, password: event.target.value })} placeholder="至少 8 位" /></label>
+        <p className="wb-note">账号可立即登录；管理员可后续调整角色或停用。上线到生产时应切换到 OIDC/SSO，并停用本地账号。</p>
+      </div>
+    </Modal>
   </div>
 }

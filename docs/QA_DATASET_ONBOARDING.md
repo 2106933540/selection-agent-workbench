@@ -9,7 +9,7 @@
 
 | 范围 | 结果 |
 |---|---:|
-| 后端全量 pytest | 219 passed |
+| 后端全量 pytest | 223 passed |
 | 浏览器全量回归 | 27 passed |
 | 数据集专项测试 `tests/test_datasets.py` | 10 passed |
 | Alembic head | `f1b2c3d4e5f6` |

@@ -35,11 +35,13 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
         "task:read",
         "task:write",
         "workflow:control",
+        "integration:sync",
     }),
     "listing": frozenset({
         "listing:read",
         "listing:prepare",
         "listing:submit",
+        "integration:publish",
         "report:read",
         "workspace:read",
         "workspace:write",
@@ -88,8 +90,8 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
 ROLE_CORE_PERMISSIONS: dict[str, frozenset[str]] = {
     "admin": frozenset({"audit:read", "config:manage", "data:manage", "user:manage"}),
     "manager": frozenset({"approval:decide", "approval:read_all", "management:read_all", "policy:manage"}),
-    "operator": frozenset({"selection:confirm", "selection:run", "workspace:write"}),
-    "listing": frozenset({"listing:prepare", "listing:submit", "workspace:write"}),
+    "operator": frozenset({"selection:confirm", "selection:run", "workspace:write", "integration:sync"}),
+    "listing": frozenset({"listing:prepare", "listing:submit", "workspace:write", "integration:publish"}),
 }
 
 # 本地演示账号。上线前必须替换为组织身份系统，且不要在生产环境启用这些口令。
@@ -114,6 +116,24 @@ def _password_hash(password: str, salt: str) -> str:
     return hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 120_000).hex()
 
 
+def _local_accounts(*, include_disabled: bool = False) -> list[dict[str, str]]:
+    if settings.auth_mode != "local":
+        return []
+    try:
+        from app.platform_db import LocalUser, session_scope
+
+        with session_scope() as db:
+            query = db.query(LocalUser)
+            if not include_disabled:
+                query = query.filter(LocalUser.enabled.is_(True))
+            rows = query.order_by(LocalUser.created_at.asc()).all()
+            return [{"id": row.id, "username": row.username, "name": row.name, "role": row.role, "org": row.org_id,
+                     "team": row.team, "password_hash": row.password_hash, "password_salt": row.password_salt,
+                     "source": "local"} for row in rows]
+    except Exception:
+        return []
+
+
 def team_accounts() -> tuple[dict[str, str], ...]:
     configured: list[dict[str, str]] = []
     if settings.auth_team_json.strip():
@@ -123,9 +143,8 @@ def team_accounts() -> tuple[dict[str, str], ...]:
                 configured = [item for item in parsed if isinstance(item, dict) and item.get("username") and item.get("role")]
         except json.JSONDecodeError:
             configured = []
-    if configured:
-        return tuple(configured)
-    return DEMO_USERS if settings.auth_demo_enabled else ()
+    base = configured if configured else (list(DEMO_USERS) if settings.auth_demo_enabled else [])
+    return tuple([*base, *_local_accounts()])
 
 
 def _account(username: str) -> dict[str, str] | None:
@@ -139,8 +158,12 @@ def authenticate(username: str, password: str) -> dict[str, Any] | None:
     account = _account(username.strip())
     if not account:
         return None
-    computed = _password_hash(password, f"ops-demo-salt:{account['username']}")
-    expected = _password_hash(account["password"], f"ops-demo-salt:{account['username']}")
+    if account.get("password_hash"):
+        computed = _password_hash(password, str(account.get("password_salt") or ""))
+        expected = str(account["password_hash"])
+    else:
+        computed = _password_hash(password, f"ops-demo-salt:{account['username']}")
+        expected = _password_hash(str(account.get("password") or ""), f"ops-demo-salt:{account['username']}")
     if not hmac.compare_digest(computed, expected):
         return None
     return public_user(account)

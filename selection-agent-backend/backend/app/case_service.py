@@ -36,7 +36,7 @@ def _short_summary(value: Any, limit: int = 260) -> str:
         if candidate:
             break
     if not candidate:
-        candidate = re.sub(r"[*_`>|]", "", text)
+        candidate = re.sub(r"[#*_`>|]", "", text)
         candidate = re.sub(r"\s+", " ", candidate).strip()
     return candidate if len(candidate) <= limit else candidate[:limit].rstrip() + "…"
 

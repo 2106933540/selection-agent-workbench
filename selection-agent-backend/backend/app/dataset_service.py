@@ -6,6 +6,7 @@ import csv
 import io
 import json
 import re
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -14,6 +15,7 @@ from uuid import uuid4
 from app import industry
 from app.config import RUNS_DIR, SAMPLE_DIR, settings
 from app.platform_db import ImportedDataset, session_scope
+from app.privacy import redact_pii
 
 UPLOAD_DIR = RUNS_DIR / "dataset_uploads"
 MAX_ROWS = 2000
@@ -210,6 +212,9 @@ def _validate_feedback(headers: list[str], raw_rows: list[tuple[int, list[str]]]
             text = values.get("text", "").strip()
             if not text:
                 row_errors.append(_error(line, "text", "required", "文本不能为空"))
+            if text:
+                text = redact_pii(text)
+                values["text"] = text
             feedback_id = values.get("feedback_id", "").strip() or f"{kind}-{line}"
             if feedback_id in seen:
                 row_errors.append(_error(line, "feedback_id", "duplicate", f"反馈 ID 重复：{feedback_id}", value=feedback_id))
@@ -366,6 +371,23 @@ def _store_upload(content: bytes, file_name: str, pack_id: str, kind: str = "pro
     return upload_id
 
 
+def cleanup_expired_uploads() -> int:
+    """Drop raw preview uploads after the configured retention window."""
+    if not UPLOAD_DIR.exists():
+        return 0
+    cutoff = time.time() - max(1, int(settings.dataset_upload_retention_hours)) * 3600
+    removed = 0
+    for meta in UPLOAD_DIR.glob("*.json"):
+        try:
+            if meta.stat().st_mtime < cutoff:
+                meta.unlink(missing_ok=True)
+                meta.with_suffix(".csv").unlink(missing_ok=True)
+                removed += 1
+        except OSError:
+            continue
+    return removed
+
+
 def _load_upload(upload_id: str) -> tuple[bytes, dict[str, Any]]:
     if not re.fullmatch(r"[a-f0-9]{32}", upload_id):
         raise ValueError("上传凭证无效")
@@ -385,6 +407,7 @@ def preview_upload(content: bytes, file_name: str, pack_id: str = "apparel", kin
         raise ValueError("只支持 CSV 文件")
     if len(content) > settings.upload_max_mb * 1024 * 1024:
         raise ValueError(f"文件超过 {settings.upload_max_mb}MB 上限")
+    cleanup_expired_uploads()
     headers, rows = _read_rows(content)
     kind = resolve_kind(kind)
     upload_id = _store_upload(content, file_name, pack_id or "apparel", kind)
@@ -463,6 +486,7 @@ def import_upload(upload_id: str, name: str, mapping: dict[str, str], user: dict
     lineage_id = dataset_id
     version = 1
     family_name = ""
+    allowed_roles_json = '["operator","manager","admin"]'
     with session_scope() as db:
         if family_id:
             family = db.query(ImportedDataset).filter(ImportedDataset.org_id == org, (ImportedDataset.id == family_id) | (ImportedDataset.lineage_id == family_id)).first()
@@ -472,6 +496,7 @@ def import_upload(upload_id: str, name: str, mapping: dict[str, str], user: dict
                 raise ValueError("新版本的数据集类型必须与已有版本一致")
             lineage_id = family.lineage_id or family.id
             family_name = family.name
+            allowed_roles_json = family.allowed_roles_json or allowed_roles_json
             version = max([item.version for item in db.query(ImportedDataset).filter(ImportedDataset.org_id == org, ImportedDataset.lineage_id == lineage_id).all()] or [0]) + 1
     dataset = ImportedDataset(
         id=dataset_id, org_id=org, kind=kind, lineage_id=lineage_id, version=version,
@@ -481,6 +506,7 @@ def import_upload(upload_id: str, name: str, mapping: dict[str, str], user: dict
         quality_score=validation["quality_score"], columns_json=json.dumps(headers, ensure_ascii=False),
         mapping_json=json.dumps(validation["mapping"], ensure_ascii=False), rows_json=json.dumps(validation["valid_rows"], ensure_ascii=False),
         errors_json=json.dumps(validation["errors"][:500], ensure_ascii=False), source_upload_id=upload_id,
+        allowed_roles_json=allowed_roles_json,
         created_by=str(user.get("name") or user.get("username") or ""),
     )
     files = _write_selection_files(dataset, validation["valid_rows"], dataset.pack_id)
@@ -489,7 +515,10 @@ def import_upload(upload_id: str, name: str, mapping: dict[str, str], user: dict
         db.add(dataset)
         db.commit()
         db.refresh(dataset)
-        return dataset_summary(dataset, True)
+        summary = dataset_summary(dataset, True)
+    (UPLOAD_DIR / f"{upload_id}.csv").unlink(missing_ok=True)
+    (UPLOAD_DIR / f"{upload_id}.json").unlink(missing_ok=True)
+    return summary
 
 
 def dataset_summary(dataset: ImportedDataset, is_latest: bool = True) -> dict[str, Any]:
@@ -505,16 +534,32 @@ def dataset_summary(dataset: ImportedDataset, is_latest: bool = True) -> dict[st
         "quality_score": dataset.quality_score, "created_by": dataset.created_by,
         "created_at": dataset.created_at.isoformat() if dataset.created_at else "",
         "selection_files": files,
+        "allowed_roles": _allowed_roles(dataset), "archived_at": dataset.archived_at.isoformat() if dataset.archived_at else None,
     }
 
 
-def list_datasets(org: str) -> list[dict[str, Any]]:
+def _allowed_roles(dataset: ImportedDataset) -> list[str]:
+    try:
+        roles = json.loads(dataset.allowed_roles_json or "[]")
+        return [item for item in roles if item in {"admin", "manager", "operator", "listing"}]
+    except json.JSONDecodeError:
+        return ["operator", "manager", "admin"]
+
+
+def list_datasets(org: str, role: str | None = None, include_archived: bool = False) -> list[dict[str, Any]]:
     with session_scope() as db:
         rows = db.query(ImportedDataset).filter(ImportedDataset.org_id == org).order_by(ImportedDataset.created_at.desc()).limit(200).all()
         latest: dict[str, int] = {}
         for row in rows:
             latest[row.lineage_id or row.id] = max(latest.get(row.lineage_id or row.id, 0), row.version or 1)
-        return [dataset_summary(row, (row.version or 1) == latest.get(row.lineage_id or row.id, row.version or 1)) for row in rows]
+        visible = []
+        for row in rows:
+            if row.archived_at and not include_archived:
+                continue
+            if role and role != "admin" and role not in _allowed_roles(row):
+                continue
+            visible.append(dataset_summary(row, (row.version or 1) == latest.get(row.lineage_id or row.id, row.version or 1)))
+        return visible
 
 
 def get_dataset(org: str, dataset_id: str) -> ImportedDataset | None:
@@ -543,6 +588,27 @@ def dataset_for_case(org: str, dataset_id: str) -> dict[str, Any] | None:
     return {"id": summary["id"], "name": summary["name"], "kind": summary["kind"], "kind_label": summary["kind_label"], "version": summary["version"], "lineage_id": summary["lineage_id"], "row_count": summary["row_count"], "valid_count": summary["valid_count"], "quality_score": summary["quality_score"], "file_name": summary["file_name"]}
 
 
+def update_access(org: str, dataset_id: str, roles: list[str]) -> dict[str, Any] | None:
+    allowed = sorted(set(roles) | {"admin"})
+    if not set(allowed) <= {"admin", "manager", "operator", "listing"}:
+        raise ValueError("包含未知角色")
+    with session_scope() as db:
+        dataset = db.query(ImportedDataset).filter(ImportedDataset.org_id == org, ImportedDataset.id == dataset_id).first()
+        if not dataset:
+            return None
+        dataset.allowed_roles_json = json.dumps(allowed, ensure_ascii=False)
+    return dataset_detail(org, dataset_id)
+
+
+def archive_dataset(org: str, dataset_id: str, archived: bool) -> dict[str, Any] | None:
+    with session_scope() as db:
+        dataset = db.query(ImportedDataset).filter(ImportedDataset.org_id == org, ImportedDataset.id == dataset_id).first()
+        if not dataset:
+            return None
+        dataset.archived_at = datetime.now(timezone.utc) if archived else None
+    return dataset_detail(org, dataset_id)
+
+
 def datasets_by_ids(org: str, dataset_ids: list[str]) -> list[ImportedDataset]:
     with session_scope() as db:
         rows = db.query(ImportedDataset).filter(ImportedDataset.org_id == org, ImportedDataset.id.in_(dataset_ids)).all()
@@ -550,11 +616,16 @@ def datasets_by_ids(org: str, dataset_ids: list[str]) -> list[ImportedDataset]:
     return [by_id[item] for item in dataset_ids if item in by_id]
 
 
-def selection_bundle(org: str, dataset_ids: list[str]) -> dict[str, Any]:
+def selection_bundle(org: str, dataset_ids: list[str], role: str | None = None) -> dict[str, Any]:
     ids = list(dict.fromkeys([str(item) for item in dataset_ids if item]))
     rows = datasets_by_ids(org, ids)
     if len(rows) != len(ids):
         raise ValueError("部分数据集不存在或不属于当前组织")
+    for row in rows:
+        if row.archived_at:
+            raise ValueError(f"数据集「{row.name}」已归档，不能再用于新选品")
+        if role and role != "admin" and role not in _allowed_roles(row):
+            raise ValueError(f"当前角色无权使用数据集「{row.name}」")
     products = [row for row in rows if row.kind == "product"]
     if not products:
         raise ValueError("选品组合至少需要一个商品主数据集合")

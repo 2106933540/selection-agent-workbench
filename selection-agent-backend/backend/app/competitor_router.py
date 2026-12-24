@@ -35,7 +35,7 @@ def overview(_user: dict = Depends(require_permission("connector:read"))) -> dic
 
 @router.post("/analyze")
 def analyze(payload: CompetitorAnalyzeRequest, user: dict = Depends(require_permission("connector:read"))) -> dict[str, Any]:
-    if payload.sync and "connector:manage" not in set(user.get("permissions") or []):
+    if payload.sync and "integration:sync" not in set(user.get("permissions") or []):
         raise HTTPException(status_code=403, detail="当前角色没有同步外部竞品 feed 的权限；可以分析已有快照")
     result = competitor_monitor.run_monitor(sync=payload.sync, own_price=payload.own_price, own_sku=payload.own_sku)
     record_audit(

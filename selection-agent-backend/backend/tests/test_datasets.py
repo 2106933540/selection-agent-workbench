@@ -209,3 +209,35 @@ def test_return_reason_dataset_generates_aggregated_return_file():
     text = (SAMPLE_DIR / imported["selection_files"][0]).read_text(encoding="utf-8-sig")
     assert "DS-100,180,40,尺码偏小;面料起球" in text
     assert "DS-101,120,9,色差" in text
+
+def test_feedback_pii_is_redacted_before_persistence_and_raw_upload_removed():
+    from app.dataset_service import UPLOAD_DIR
+    csv = "评论ID,sku,评分,平台,评论内容\nRV-PII,DS-100,2,淘宝,尺码偏小请联系13800138000或qa@example.com，订单号 20261224001\n"
+    preview = _preview_for(csv, "apparel", "review")
+    assert preview["valid_count"] == 1
+    imported = client.post("/api/data-imports", json={"upload_id": preview["upload_id"], "name": "隐私脱敏验收", "mapping": preview["mapping"]}).json()["dataset"]
+    assert "13800138000" not in str(imported) and "qa@example.com" not in str(imported)
+    detail = client.get(f"/api/data-imports/{imported['id']}").json()["dataset"]
+    text = detail["rows"][0]["text"]
+    assert "13800138000" not in text and "qa@example.com" not in text and "20261224001" not in text
+    assert "手机号已脱敏" in text and "邮箱已脱敏" in text and "已脱敏" in text
+    assert not (UPLOAD_DIR / f"{preview['upload_id']}.csv").exists()
+    assert not (UPLOAD_DIR / f"{preview['upload_id']}.json").exists()
+
+
+def test_dataset_access_roles_and_archive_are_enforced():
+    from app import dataset_service
+    preview = _preview(GOOD_CSV, "acl.csv").json()
+    imported = client.post("/api/data-imports", json={"upload_id": preview["upload_id"], "name": "访问范围验收", "mapping": preview["mapping"]}).json()["dataset"]
+    with pytest.raises(ValueError, match="无权"):
+        dataset_service.selection_bundle("demo", [imported["id"]], "listing")
+    changed = client.patch(f"/api/data-imports/{imported['id']}/access", json={"allowed_roles": ["listing"]})
+    assert changed.status_code == 200 and "listing" in changed.json()["dataset"]["allowed_roles"]
+    assert dataset_service.selection_bundle("demo", [imported["id"]], "listing")["files"]
+    assert client.post(f"/api/data-imports/{imported['id']}/archive").status_code == 200
+    assert all(item["id"] != imported["id"] for item in client.get("/api/data-imports").json()["datasets"])
+    archived_list = client.get("/api/data-imports?include_archived=true").json()["datasets"]
+    assert any(item["id"] == imported["id"] and item["archived_at"] for item in archived_list)
+    with pytest.raises(ValueError, match="已归档"):
+        dataset_service.selection_bundle("demo", [imported["id"]], "listing")
+    assert client.post(f"/api/data-imports/{imported['id']}/restore").status_code == 200

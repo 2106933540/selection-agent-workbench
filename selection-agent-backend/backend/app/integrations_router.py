@@ -25,7 +25,7 @@ def status(_user: dict = Depends(require_permission("connector:read"))) -> dict[
 
 
 @router.post("/publish/{workflow_id}")
-def publish(workflow_id: str, request: PublishRequest, _user: dict = Depends(require_permission("connector:manage"))) -> dict[str, Any]:
+def publish(workflow_id: str, request: PublishRequest, _user: dict = Depends(require_permission("integration:publish"))) -> dict[str, Any]:
     try:
         return integrations.publish_listing(workflow_id, request.operator, request.note)
     except KeyError as exc:
@@ -37,7 +37,7 @@ def publish(workflow_id: str, request: PublishRequest, _user: dict = Depends(req
 
 
 @router.post("/customer/sync")
-def sync_customer(_user: dict = Depends(require_permission("connector:manage"))) -> dict[str, Any]:
+def sync_customer(_user: dict = Depends(require_permission("integration:sync"))) -> dict[str, Any]:
     try:
         return integrations.sync_customer_feedback()
     except httpx.HTTPError as exc:
@@ -45,7 +45,7 @@ def sync_customer(_user: dict = Depends(require_permission("connector:manage")))
 
 
 @router.post("/competitor/sync")
-def sync_competitor(_user: dict = Depends(require_permission("connector:manage"))) -> dict[str, Any]:
+def sync_competitor(_user: dict = Depends(require_permission("integration:sync"))) -> dict[str, Any]:
     try:
         return integrations.sync_competitor_snapshots()
     except httpx.HTTPError as exc:
