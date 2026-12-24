@@ -37,6 +37,14 @@ def page(browser: Browser) -> Generator[Page, None, None]:
     context.close()
 
 
+def open_agent_card(page: Page, name: str) -> None:
+    page.get_by_role("button", name=re.compile("Agent 中心")).click()
+    expect(page.get_by_text("5 个单 Agent", exact=True)).to_be_visible(timeout=20_000)
+    card = page.locator(".wb-agent-hub-card").filter(has_text=name).first
+    expect(card).to_be_visible(timeout=20_000)
+    card.get_by_role("button", name="打开 Agent").click()
+
+
 def sign_in(page: Page, display_name: str) -> None:
     page.goto("/")
     expect(page.get_by_role("heading", name="登录工作台")).to_be_visible(timeout=20_000)
@@ -185,6 +193,8 @@ def test_manager_agent_center_lists_five_single_agents(page: Page) -> None:
     sign_in(page, "主决策-王总")
     page.get_by_role("button", name=re.compile("Agent 中心")).click()
     expect(page.get_by_text("5 个单 Agent", exact=True)).to_be_visible(timeout=20_000)
+    expect(page.get_by_role("button", name="竞品监控")).to_have_count(0)
+    expect(page.get_by_role("button", name="自动化任务")).to_have_count(0)
     for name in ["客服问题归因", "上线复盘", "竞品监控", "自动化任务", "通用运营问答"]:
         expect(page.get_by_text(name, exact=False).first).to_be_visible()
     expect(page.get_by_text("已接入", exact=True).first).to_be_visible()
@@ -219,7 +229,7 @@ def test_competitor_monitor_page_shows_price_band_and_alerts(page: Page) -> None
         }, ensure_ascii=False),
     ))
     sign_in(page, "主决策-王总")
-    page.get_by_role("button", name=re.compile("竞品监控")).click()
+    open_agent_card(page, "竞品监控")
     expect(page.get_by_text("竞品监控 Agent", exact=True)).to_be_visible(timeout=20_000)
     expect(page.get_by_text("199–260", exact=True)).to_be_visible()
     expect(page.get_by_text("竞品价格下降 13.3%", exact=False).first).to_be_visible()
@@ -245,7 +255,7 @@ def test_automation_page_runs_checks_without_auto_publish(page: Page) -> None:
         }, ensure_ascii=False),
     ))
     sign_in(page, "主决策-王总")
-    page.get_by_role("button", name=re.compile("自动化任务")).click()
+    open_agent_card(page, "自动化任务")
     expect(page.get_by_text("自动化任务 Agent", exact=True)).to_be_visible(timeout=20_000)
     expect(page.get_by_text("选品确认检查", exact=True)).to_be_visible()
     page.get_by_role("button", name=re.compile("立即运行自动化检查")).click()

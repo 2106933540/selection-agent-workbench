@@ -45,8 +45,6 @@ export const roleNavigation: Record<AuthUser['role'], { primary: NavModule[]; se
     ],
     secondary: [
       { id: 'review', label: '上线复盘', icon: 'review' },
-      { id: 'competitor', label: '竞品监控', icon: 'market' },
-      { id: 'automation', label: '自动化任务', icon: 'tasks' },
       { id: 'agents', label: 'Agent 中心', icon: 'chat' },
       { id: 'audit', label: '审计日志', icon: 'approvals' },
       { id: 'more', label: '连接器', icon: 'server' },
@@ -55,8 +53,6 @@ export const roleNavigation: Record<AuthUser['role'], { primary: NavModule[]; se
   admin: {
     primary: [{ id: 'management', label: '管理总览', icon: 'management' }],
     secondary: [
-      { id: 'competitor', label: '竞品监控', icon: 'market' },
-      { id: 'automation', label: '自动化任务', icon: 'tasks' },
       { id: 'agents', label: 'Agent 中心', icon: 'chat' },
       { id: 'audit', label: '审计日志', icon: 'approvals' },
       { id: 'more', label: '连接器', icon: 'server' },

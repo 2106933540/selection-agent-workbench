@@ -543,7 +543,7 @@ export default function App({ user, onLogout }: { user: AuthUser; onLogout: () =
     const messages = latest.messages.filter(item => !item.text.startsWith('您好，请问要进行哪个领域'))
     setActiveThreadId(latest.id)
     setOpsChat(messages)
-    setPage(latest.domain ?? 'selection')
+    // 登录后的岗位落地页不应被历史会话强行改写；历史会话仍可在侧栏打开。
     if (latest.server) void hydrateServerThread(latest)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [threads, activeThreadId])

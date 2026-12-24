@@ -32,7 +32,7 @@
 | 商品上新 | Compliance Reviewer（规则 + 语义检查） | 是 |
 | 协调层 | Coordinator / Workflow Orchestrator | 是，隐藏在后端 |
 | 竞品监控 | 独立 Competitor Analyst | 已接入 |
-| 扩展 | 客服问题归因 | 已接入 Agent 中心/导航 |
+| 扩展 | 客服问题归因 | 已接入 Agent 中心/岗位导航 |
 | 扩展 | 上线复盘 Review Analyst | 已接入扩展导航 |
 | 外部连接 | 发布网关、客服 feed、竞品 feed | 接口与门禁已实现；生产凭证/自动化任务仍后续 |
 

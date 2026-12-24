@@ -245,7 +245,7 @@ demo/
 - **上线复盘**：`POST /api/workflows/review` 生成复盘摘要、发现和规则建议；建议必须走人工审批。
 - **竞品监控**：`POST /api/ops/competitor/analyze`、`GET /api/ops/competitor/overview`；`competitor_monitor` 定时 job 保留快照历史，输出价格带、竞争位置、告警和提醒。
 - **自动化任务**：`POST /api/ops/automation/run`、`GET /api/ops/automation/overview`；`automation_cycle` 定时检查选品确认、审批待办、上新资料缺口、催办和竞品变化。
-- **通用运营问答**：现有通用对话复用角色、行业包和知识检索工具，进入 Agent 中心和相应角色导航。
+- **通用运营问答**：现有通用对话复用角色、行业包和知识检索工具，进入 Agent 中心（运营/上新保留岗位直达）。
 - **Agent 中心**：`GET /api/agents/overview` 汇总五个 Agent 的权限可用性、最近运行、指标和调度状态。
 
 当前统一工作流与工作区存储在平台库 `backend/runs/platform.sqlite3`（可由 `PLATFORM_DATABASE_URL` 切换 PostgreSQL）；旧 `workflows.sqlite3` 通过 `python -m app.legacy_migration` 复制。

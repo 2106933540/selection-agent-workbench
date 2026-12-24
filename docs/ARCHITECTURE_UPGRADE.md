@@ -182,7 +182,7 @@ OTEL_EXPORTER_OTLP_ENDPOINT=
 - **上线复盘**：在上新基线、实际销量/退货/评分和规则建议之上增加 Agent 复盘摘要，规则建议继续进入人工审批。
 - **竞品监控**：`integrations` 从覆盖式同步改为历史快照追加；`competitor_monitor` 比较同一 SKU 的相邻抓取，识别价格、评分、评价数变化，计算价格带/竞争位置，生成 `competitor_monitor` 工作流和负责人提醒。
 - **自动化任务**：`automation_agent` 复用 SLA 巡检，补充待接手上新资料缺口检查，并附带竞品变化检查；只创建提醒/工作流，`no_auto_publish=true`，不自动审批、改规则或发布。
-- **通用运营问答**：复用现有真实模型对话、角色和知识检索工具，进入 Agent 中心/导航。
+- **通用运营问答**：复用现有真实模型对话、角色和知识检索工具，进入 Agent 中心；客服/运营问答和上线复盘保留岗位直达，竞品监控与自动化任务只从 Agent 中心进入。
 - **Agent 中心**：`GET /api/agents/overview` 返回五个 Agent 的权限可用性、最近运行、指标和调度信息；前端 `AgentHubPage` 统一打开，竞品/自动化各有独立页面。
 
 调度：`competitor_monitor` 和 `automation_cycle` 由 scheduler 按日去重入队，worker 执行并写审计；`SLA_SCHEDULER_MODE=inline|external|off` 仍统一控制调度。
