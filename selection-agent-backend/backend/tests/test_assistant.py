@@ -111,3 +111,14 @@ def test_demo_accounts_expose_permission_sets():
     if accounts:
         assert "permissions" in accounts[0]
         assert "role" in accounts[0]
+
+def test_login_rejects_mismatched_role():
+    response = client.post("/api/auth/login", json={"username": "operator", "password": "operator123", "role": "listing"})
+    assert response.status_code == 403
+    assert "身份" in response.json()["detail"]
+
+
+def test_login_accepts_matching_role():
+    response = client.post("/api/auth/login", json={"username": "operator", "password": "operator123", "role": "operator"})
+    assert response.status_code == 200
+    assert response.json()["user"]["role"] == "operator"

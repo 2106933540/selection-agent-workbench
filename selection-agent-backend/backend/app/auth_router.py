@@ -15,6 +15,7 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 class LoginRequest(BaseModel):
     username: str = Field(min_length=1, max_length=80)
     password: str = Field(min_length=1, max_length=200)
+    role: str | None = Field(default=None, max_length=20)
 
 
 @router.post("/login")
@@ -24,6 +25,15 @@ def login(payload: LoginRequest, response: Response) -> dict:
     user = auth.authenticate(payload.username, payload.password)
     if not user:
         raise HTTPException(status_code=401, detail="账号或密码不正确")
+    if payload.role and payload.role != user.get("role"):
+        record_audit(
+            "auth.login.role_mismatch",
+            user=user,
+            resource_type="session",
+            resource_id=user.get("id", ""),
+            detail={"selected_role": payload.role, "actual_role": user.get("role")},
+        )
+        raise HTTPException(status_code=403, detail="所选身份与账号不匹配，请选择该账号对应的岗位")
     token = auth.create_session_token(user)
     record_audit("auth.login", user=user, resource_type="session", resource_id=user.get("id", ""), detail={"role": user.get("role"), "mode": settings.auth_mode})
     response.set_cookie(

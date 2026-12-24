@@ -39,12 +39,12 @@ export async function fetchMe(): Promise<AuthUser | null> {
   return payload.user as AuthUser
 }
 
-export async function login(username: string, password: string): Promise<AuthUser> {
+export async function login(username: string, password: string, role?: AuthUser['role']): Promise<AuthUser> {
   const response = await fetch('/api/auth/login', {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username, password }),
+    body: JSON.stringify({ username, password, role }),
   })
   const payload = await readJson(response)
   if (!response.ok) throw new Error(payload.detail || `登录失败（HTTP ${response.status}）`)
