@@ -130,17 +130,20 @@ def test_review_dataset_import_voice_and_combined_case_lineage():
     voice = client.post(f"/api/data-imports/{review['id']}/voice")
     assert voice.status_code == 200 and voice.json()["task"]["status"] == "completed", voice.text
 
+    return_csv = "sku,销量,退货数,主要退货原因\nDS-100,180,22,尺码偏小\nDS-101,120,9,色差\n"
+    return_preview = _preview_for(return_csv, "apparel", "return_reason")
+    returns = client.post("/api/data-imports", json={"upload_id": return_preview["upload_id"], "name": "组合退货原因", "mapping": return_preview["mapping"]}).json()["dataset"]
     product_preview = _preview(GOOD_CSV, "combined_products.csv").json()
     product = client.post("/api/data-imports", json={"upload_id": product_preview["upload_id"], "name": "组合主数据", "mapping": product_preview["mapping"]}).json()["dataset"]
-    started = client.post("/api/data-imports/selection", json={"dataset_ids": [product["id"], review["id"]]})
+    started = client.post("/api/data-imports/selection", json={"dataset_ids": [product["id"], review["id"], returns["id"]]})
     assert started.status_code == 200, started.text
     task = started.json()["task"]
     assert task["status"] == "waiting_confirmation" and task["workflow_id"]
     session = client.get(f"/api/sessions/{task['result']['selection']['sessionId']}").json()
-    assert set(session["file_names"]) == set(product["selection_files"] + review["selection_files"])
+    assert set(session["file_names"]) == set(product["selection_files"] + review["selection_files"] + returns["selection_files"])
     case = client.get(f"/api/cases/{task['workflow_id']}").json()
-    assert case["dataset_ids"] == [product["id"], review["id"]]
-    assert {item["kind"] for item in case["datasets"]} == {"product", "review"}
+    assert case["dataset_ids"] == [product["id"], review["id"], returns["id"]]
+    assert {item["kind"] for item in case["datasets"]} == {"product", "review", "return_reason"}
     assert case["lineage"]["gross_margin_rate"]["sources"][0]["row"] == 2
     assert case["key_metrics"]["gross_margin_rate"] > 0
     references = client.get(f"/api/data-imports/{product['id']}").json()["references"]
